@@ -1,5 +1,18 @@
 # Week1
 
+## Production deployment
+
+The application is deployed on **Render** (primary production target). Fly.io remains running for ~72 hours as a rollback option.
+
+| Component | Render URL |
+| --- | --- |
+| **OpenEMR** | https://clinical-copilot-4kwb.onrender.com |
+| **Agent** | https://clinical-agent-vsn0.onrender.com |
+| **Chat UI** | https://clinical-chat-ui.onrender.com |
+| **Database** | `clinical-copilot-db:3306` (internal, private) |
+
+For migration details, see [`deploy/docs/render-migration.md`](deploy/docs/render-migration.md) and [`deploy/docs/render-migration-inventory.md`](deploy/docs/render-migration-inventory.md).
+
 ## Agent tests
 
 Primary command:
@@ -35,13 +48,13 @@ Single overview of decisions, users, eval, cost, observability: [`PROJECT-SHOWCA
 | Eval snapshot / how to reproduce results | [`.planning/eval-artifacts/2026-05-01-submission-prep-snapshot.md`](.planning/eval-artifacts/2026-05-01-submission-prep-snapshot.md) |
 | Observability gap inventory | [`.planning/observability-gap-analysis.md`](.planning/observability-gap-analysis.md) |
 
-**Deployed agent (Fly.io)** — smoke check (replace host if your app name differs):
+**Deployed agent (Render)** — smoke check:
 
 ```bash
-curl -fsS https://clinical-agent-scaffold.fly.dev/agent/health
+curl -fsS https://clinical-agent-vsn0.onrender.com/agent/health
 ```
 
-Configure OpenEMR origin via `fly secrets` per [`deploy/README-fly-agent.md`](deploy/README-fly-agent.md). **Demo (3–5 min):** show OpenEMR session → chat panel → multi-turn follow-up → point to `verified` / `verification_notes` in JSON; tie narrative to use cases in [`USERS.md`](USERS.md) Part 1 and fork vs scaffold boundaries from [`.planning/ROADMAP.md`](.planning/ROADMAP.md).
+Configure OpenEMR origin per [`deploy/docs/render-migration.md`](deploy/docs/render-migration.md). **Demo (3–5 min):** show OpenEMR session → chat panel → multi-turn follow-up → point to `verified` / `verification_notes` in JSON; tie narrative to use cases in [`USERS.md`](USERS.md) Part 1 and fork vs scaffold boundaries from [`.planning/ROADMAP.md`](.planning/ROADMAP.md).
 
 ### Sample patient CSV fixtures (synthetic)
 
@@ -70,8 +83,8 @@ Configure OpenEMR origin via `fly secrets` per [`deploy/README-fly-agent.md`](de
 
 | Symptom | Where to look |
 | --- | --- |
-| **401** / auth failures | [deploy/docs/operator-runbook.md](deploy/docs/operator-runbook.md) (structured `detail` from `/agent/chat`), [deploy/README-fly-agent.md](deploy/README-fly-agent.md#troubleshooting) |
-| **502** / upstream errors | [deploy/README-fly-agent.md](deploy/README-fly-agent.md#troubleshooting), Fly logs (`fly logs`) |
+| **401** / auth failures | [deploy/docs/operator-runbook.md](deploy/docs/operator-runbook.md) (structured `detail` from `/agent/chat`), [deploy/docs/render-migration.md](deploy/docs/render-migration.md#troubleshooting) |
+| **502** / upstream errors | [deploy/docs/render-migration.md](deploy/docs/render-migration.md#troubleshooting) |
 | **413** payload too large | [deploy/docs/operator-runbook.md](deploy/docs/operator-runbook.md) (`413 payload_too_large`) |
 
 Local onboarding: `make doctor` (or `pwsh scripts/doctor.ps1` / `bash scripts/doctor.sh`) prints Python and pytest versions plus whether live OpenEMR E2E env flags are set.
@@ -90,9 +103,27 @@ These checks call the real deployed OpenEMR (and optionally your deployed agent)
 
 Implementation: [`agent/tests/integration/test_live_openemr_optional.py`](agent/tests/integration/test_live_openemr_optional.py) (four tests; skipped unless the env vars above are set).
 
-## Deploy agent (Fly.io, ~minutes)
+## Deploy agent
 
-Full steps and context: [`deploy/README-fly-agent.md`](deploy/README-fly-agent.md). This app uses [`fly.agent.toml`](fly.agent.toml) and [`Dockerfile.agent`](Dockerfile.agent).
+### Render (production)
+
+Full steps and context: [`deploy/docs/render-migration.md`](deploy/docs/render-migration.md). This app uses [`Dockerfile.agent`](Dockerfile.agent).
+
+```bash
+bash deploy/scripts/deploy_render.sh
+```
+
+After deploy, smoke the service:
+
+```bash
+curl -fsS https://clinical-agent-vsn0.onrender.com/agent/health
+```
+
+You can optionally run [`scripts/smoke_agent_service.sh`](scripts/smoke_agent_service.sh), or on Windows [`scripts/smoke_agent_service.ps1`](scripts/smoke_agent_service.ps1).
+
+### Legacy: Fly.io deployment (rollback target)
+
+Fly.io remains available for ~72 hours as a rollback target. Full steps: [`deploy/README-fly-agent.md`](deploy/README-fly-agent.md). This app uses [`fly.agent.toml`](fly.agent.toml) and [`Dockerfile.agent`](Dockerfile.agent).
 
 For **502/500** responses or **auth** problems, see [Troubleshooting](deploy/README-fly-agent.md#troubleshooting) in that guide.
 
@@ -109,7 +140,7 @@ After deploy, smoke the service (replace the host with your Fly app URL):
 curl -fsS https://<your-app>.fly.dev/agent/health
 ```
 
-You can optionally run [`scripts/smoke_agent_service.sh`](scripts/smoke_agent_service.sh), or on Windows [`scripts/smoke_agent_service.ps1`](scripts/smoke_agent_service.ps1). Do not put tokens or other secrets in the README; configure them via `fly secrets` or your shell environment.
+Do not put tokens or other secrets in the README; configure them via `fly secrets` or your shell environment.
 
 ## Getting started
 

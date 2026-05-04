@@ -1,6 +1,35 @@
 # Deployment — Clinical Co-Pilot on Fly.io
 
-This document is the decision record and runbook for PR-02. It captures *why* Fly.io was chosen, *how* the deploy is structured, and *what* to do when something breaks.
+## Migration to Render (2026-05)
+
+As of May 2026, the production stack runs on Render. The Fly.io content below is preserved as a rollback target during the migration grace period. After grace period elapses (~72h post-cutover), see Phase 7 in [`deploy/docs/render-migration.md`](render-migration.md) for decommission steps.
+
+### Why we migrated
+
+Cost on Fly was acceptable (~$13/mo), but the team opted for Render-native infrastructure to align with a different operational profile and feature set. Render provides native support for background workers, a fully managed database layer, and reduced per-service overhead. This deployment captures the migration completed in May 2026; Fly remains operational as a rollback target during the grace period.
+
+### Render production services
+
+| Service | URL | Purpose |
+|---|---|---|
+| OpenEMR | `https://clinical-copilot-4kwb.onrender.com` | Clinical interface & copilot UI |
+| Agent | `https://clinical-agent-vsn0.onrender.com` | FastAPI agent backend |
+| Chat UI | `https://clinical-chat-ui.onrender.com` | Chat frontend (if separate) |
+| Database | `clinical-copilot-db:3306` | MariaDB (private) |
+
+**See also:**
+- [`render-migration.md`](render-migration.md) — Full 8-phase migration runbook (including Phase 7: decommission Fly)
+- [`render.yaml`](../../render.yaml) — Canonical Render blueprint (current production config)
+- [`deploy/scripts/deploy_render.sh`](../scripts/deploy_render.sh) — One-shot Render deploy
+- [`render-migration-inventory.md`](render-migration-inventory.md) — Service & config mapping
+
+---
+
+## Legacy: Fly.io deployment (rollback target)
+
+This section documents the Fly.io setup, which remains running as a rollback target during the Render migration grace period.
+
+**Original context:** This document was the decision record and runbook for PR-02. It captures *why* Fly.io was chosen, *how* the deploy is structured, and *what* to do when something breaks.
 
 **See also:** [Agent tests](../../README.md#agent-tests) (repo root) · [Operator runbook](operator-runbook.md)
 
