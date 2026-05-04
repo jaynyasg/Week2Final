@@ -92,13 +92,12 @@ services:
         value: "80"
       - key: TRUST_PROXY
         value: "true"
-      # Apache /agent/* proxy target. Hardcoded to the agent's public Render URL
-      # because Apache mod_proxy needs a full URL with protocol — render.yaml
-      # cannot template `https://` onto a fromService.host value. If the actual
-      # Render-assigned hostname differs (e.g., suffix added for uniqueness),
-      # update this value in the dashboard after first deploy.
+      # Apache /agent/* proxy target. Hardcoded to the agent's actual Render
+      # URL (Render appended -vsn0 because the canonical subdomain was taken).
+      # Apache mod_proxy needs a full URL with protocol — render.yaml cannot
+      # template `https://` onto a fromService.host value.
       - key: CLINICAL_AGENT_INTERNAL_URL
-        value: "https://clinical-agent.onrender.com"
+        value: "https://clinical-agent-vsn0.onrender.com"
       # ── DB wiring (pulled from the private service automatically) ────────
       - key: MYSQL_HOST
         fromService:
@@ -132,10 +131,10 @@ services:
       - key: PORT
         value: "8080"        # matches EXPOSE 8080 in Dockerfile.agent
       # Agent uses cookie/bearer auth against the OpenEMR origin.
-      # Hardcoded full URL (https:// prefix required by httpx client). If the
-      # actual Render-assigned hostname differs, update in the dashboard.
+      # Hardcoded to OpenEMR's actual Render URL (suffix -4kwb appended
+      # because the canonical subdomain was taken).
       - key: OPENEMR_BASE_URL
-        value: "https://clinical-copilot.onrender.com"
+        value: "https://clinical-copilot-4kwb.onrender.com"
       # ── Demo / feature flags (mirror current Fly secrets) ────────────────
       # AGENT_DEMO_BYPASS=1 + X-Agent-Demo-Role short-circuits OpenEMR session
       # validation. Demo-only by Week 1 ADR — never enable with real PHI.
@@ -177,6 +176,8 @@ services:
         value: "8080"
       # Build-time arg (ARG VITE_AGENT_BASE_URL in chat-ui/Dockerfile).
       # Render passes envVars as Docker build args automatically.
-      # Hardcoded full URL because Vite bakes it into the bundle at build.
+      # Hardcoded to agent's actual Render URL (suffix -vsn0 appended).
+      # Changing this value triggers a chat-ui rebuild because Vite bakes
+      # it into the bundle at build time.
       - key: VITE_AGENT_BASE_URL
-        value: "https://clinical-agent.onrender.com"
+        value: "https://clinical-agent-vsn0.onrender.com"
