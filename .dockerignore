@@ -1,0 +1,53 @@
+# .dockerignore — applies to every Docker build whose context is the repo root.
+# Both `deploy/Dockerfile.fly` (OpenEMR + embedded Co-Pilot UI) and
+# `Dockerfile.agent` (FastAPI agent) build from here on Render.
+#
+# `chat-ui/.dockerignore` is a separate file used when the chat-ui Dockerfile
+# is built with `chat-ui/` as the context (the standalone clinical-chat-ui
+# service). Both files are needed.
+#
+# Excluding node_modules is critical: Windows-installed binaries lose their
+# executable bit on Linux, so without this, `RUN npm run build` inside the
+# OpenEMR image's Vite stage fails with `vite: Permission denied`.
+
+# ── Node ────────────────────────────────────────────────────────────────────
+# Force `RUN npm install` to build deps fresh inside the image.
+**/node_modules
+**/dist
+**/.next
+**/.vite
+
+# ── Python ──────────────────────────────────────────────────────────────────
+.pytest_cache
+**/__pycache__
+**/*.pyc
+.venv
+venv
+
+# ── Git / CI / editor ───────────────────────────────────────────────────────
+.git
+.github
+.gitlab-ci.yml
+.cursor
+.vscode
+.idea
+
+# ── Env files (never bake secrets into images) ──────────────────────────────
+.env
+.env.*
+deploy/.env
+deploy/.env.example
+
+# ── Planning / docs (not needed at runtime) ─────────────────────────────────
+.planning
+*.md
+!chat-ui/index.html  # don't accidentally drop required source
+
+# ── Test directories (production images don't need tests) ───────────────────
+deploy/tests
+agent/tests
+
+# ── Misc ────────────────────────────────────────────────────────────────────
+*.log
+.DS_Store
+Thumbs.db
