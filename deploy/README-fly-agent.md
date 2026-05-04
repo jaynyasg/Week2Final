@@ -1,5 +1,7 @@
 # Fly.io — FastAPI agent scaffold (`agent.http.app:create_app`)
 
+> **Legacy — Fly.io deployment.** As of 2026-05, the production stack runs on Render. This document remains as a rollback reference during the migration grace period (~72h). For current deployment and operations, see [`render-migration.md`](docs/render-migration.md) and [`render.yaml`](../render.yaml).
+
 This runbook deploys **only** the Python agent service (Uvicorn + FastAPI). It does **not** replace the OpenEMR + MariaDB stack documented in [deployment.md](docs/deployment.md) and the OpenEMR app config in the repository root `fly.toml`.
 
 **Synthetic CSV cohort (demo + model tools):** [`fixtures/sample-patients/`](../fixtures/sample-patients/README.md) is **copied into the agent image** at `/app/fixtures/sample-patients` with `FIXTURE_PATIENT_CSV_DIR` set (see `Dockerfile.agent`). With **`AGENT_LLM_CSV_TOOLS=1`** and **`OPENAI_API_KEY`**, the model may call five RBAC-scoped functions; `POST /agent/chat` returns **`tool_execution_summary`** (compact trace). Clinician-facing prompts: [`CLINICIAN-WORKFLOWS.md`](CLINICIAN-WORKFLOWS.md).

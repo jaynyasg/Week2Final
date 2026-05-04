@@ -1,5 +1,7 @@
 # Safe rollout — agent, embedded chat UI, OpenEMR
 
+> **Legacy — Fly.io deployment.** As of 2026-05, the production stack runs on Render. This document remains as a rollback reference during the migration grace period (~72h). For current deployment and operations, see [`render-migration.md`](render-migration.md) and [`render.yaml`](../../render.yaml).
+
 Use this order when introducing or updating the Clinical Co-Pilot stack so you can **validate each hop** and **roll back** without guessing which layer failed.
 
 ## 1. Preconditions
