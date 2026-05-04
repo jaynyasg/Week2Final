@@ -1,272 +1,127 @@
 #!/usr/bin/env bash
+# seed_render_synthea.sh — Idempotent Synthea seed against Render-hosted OpenEMR.
 #
-# seed_render_synthea.sh — Import Synthea CSV fixtures into Render-hosted OpenEMR
+# Approach: the seed payload (importer + 4 CSVs + pymysql) is baked into the
+# `clinical-copilot` Docker image at /opt/seed/ via deploy/Dockerfile.fly.
+# This script just SSHs into the running container and runs the importer in
+# place. The container already has MYSQL_HOST, MYSQL_USER, MYSQL_PASS,
+# MYSQL_DATABASE in its environment (set by render.yaml), so the importer
+# picks them up via its argparse defaults — no local secret handling.
 #
-# CRITICAL CONSTRAINT: Render's MariaDB is a "Private Service" with no public TCP
-# endpoint. Only services within the same Render workspace can reach it at the
-# internal hostname 'clinical-copilot-db:3306'. Therefore, the import MUST run
-# from inside the OpenEMR container via `render ssh`, not from the local machine.
+# Prerequisites (one-time):
+#   1. render CLI installed: https://render.com/docs/cli
+#   2. Logged in: `render login`
+#   3. Stack deployed AND clinical-copilot rebuilt with the seed payload
+#      baked in (i.e. you've pushed the Dockerfile.fly seed-payload changes
+#      and Render finished the rebuild).
 #
-# Usage:
-#   1. Ensure MYSQL_PASSWORD is exported locally:
-#      export MYSQL_PASSWORD="<password-from-render-dashboard>"
+# Usage (from repo root):
+#   bash deploy/scripts/seed_render_synthea.sh
 #
-#   2. Run this script (from repo root):
-#      bash deploy/scripts/seed_render_synthea.sh
+# Idempotent: re-runs are no-ops once data exists.
 #
-# The script will:
-#   - Check that Render CLI is installed and logged in
-#   - Verify the clinical-copilot-db service is deployed
-#   - SSH into the OpenEMR container and run import_synthea_to_openemr.py
-#   - Verify import success with verify_import.py
-#   - Report patient count and seed patient ID
-#   - Idempotent: skip if DB already seeded (patient count > 0)
+# Render CLI invocation note:
+#   This script uses `render ssh <service> <command>` form. If your version
+#   of the Render CLI uses a different non-interactive form (e.g. `--`
+#   separator), the script will fail at the first `render ssh` call with a
+#   clear error; fall back to the manual mode in §6 below.
 
 set -euo pipefail
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Configuration & Defaults
-# ─────────────────────────────────────────────────────────────────────────────
-
-RENDER_DB_SERVICE="clinical-copilot-db"
 RENDER_WEB_SERVICE="clinical-copilot"
-DB_HOSTNAME="clinical-copilot-db"
-DB_PORT="3306"
-DB_USER="${MYSQL_USER:-openemr}"
-DB_NAME="${MYSQL_DATABASE:-openemr}"
-DB_PASSWORD="${MYSQL_PASSWORD:-}"
 
-# Paths relative to repo root
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-IMPORTER="${REPO_ROOT}/scripts/import_synthea_to_openemr.py"
-VERIFIER="${REPO_ROOT}/scripts/verify_import.py"
-FIXTURES="${REPO_ROOT}/fixtures/sample-patients"
+bold()    { printf "\n\033[1m== %s ==\033[0m\n" "$*"; }
+warn()    { printf "\033[33m!! %s\033[0m\n" "$*"; }
+fail()    { printf "\033[31mxx %s\033[0m\n" "$*" >&2; exit 1; }
+success() { printf "\033[32m✓\033[0m %s\n" "$*"; }
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Helpers
-# ─────────────────────────────────────────────────────────────────────────────
+# ── 0. Sanity checks ────────────────────────────────────────────────────────
+bold "Sanity checks"
+command -v render >/dev/null 2>&1 || fail "render CLI not installed. https://render.com/docs/cli"
+render whoami >/dev/null 2>&1     || fail "Not logged in. Run: render login"
+success "render CLI ready, authenticated"
 
-log() {
-    echo -e "${BLUE}[$(date +'%H:%M:%S')]${NC} $*"
-}
+# ── 1. Verify seed payload exists in the container ──────────────────────────
+bold "Verifying seed payload in container"
 
-success() {
-    echo -e "${GREEN}✓${NC} $*"
-}
+# We check by listing /opt/seed/. If the container hasn't been rebuilt with
+# the seed payload, this returns "No such file or directory" and we abort.
+if ! render ssh "$RENDER_WEB_SERVICE" ls /opt/seed/import_synthea_to_openemr.py >/dev/null 2>&1; then
+    fail "/opt/seed/import_synthea_to_openemr.py not found in '$RENDER_WEB_SERVICE'.
+Did you commit + push the Dockerfile.fly seed-payload changes?
+Once Render finishes rebuilding clinical-copilot, the seed payload will be
+present at /opt/seed/. Watch the Events tab — typically 5-8 minutes."
+fi
+success "Seed payload present at /opt/seed/"
 
-warn() {
-    echo -e "${YELLOW}⚠${NC} $*"
-}
+# ── 2. Idempotency check ────────────────────────────────────────────────────
+bold "Checking patient count"
 
-error() {
-    echo -e "${RED}✗${NC} $*" >&2
-}
+# Use mysql client (already in the OpenEMR image). Reads creds from the
+# container's env via shell expansion ON THE REMOTE side — outer single
+# quotes prevent local shell expansion.
+count=$(render ssh "$RENDER_WEB_SERVICE" sh -c \
+    'mysql -h"$MYSQL_HOST" -u"$MYSQL_USER" -p"$MYSQL_PASS" -D"$MYSQL_DATABASE" -se "SELECT COUNT(*) FROM patient_data;" 2>/dev/null' \
+    || echo 0)
 
-die() {
-    error "$@"
-    exit 1
-}
+count="${count:-0}"
+count="${count//[!0-9]/}"  # strip any non-digit chars (warnings, etc.)
+count="${count:-0}"
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Preconditions
-# ─────────────────────────────────────────────────────────────────────────────
+if [[ "$count" -gt 0 ]]; then
+    warn "Database already seeded ($count patients in patient_data). Skipping import."
+    printf "\nIf you intended a clean re-seed, wipe the disks first:\n"
+    printf "  Render dashboard → clinical-copilot-db → Settings → Disks → delete\n"
+    printf "  Render dashboard → clinical-copilot    → Settings → Disks → delete\n"
+    printf "  Then redeploy both services.\n\n"
+    exit 0
+fi
+success "DB is empty — proceeding with import"
 
-check_render_cli() {
-    log "Checking Render CLI…"
-    if ! command -v render &>/dev/null; then
-        die "render CLI not installed. See: https://docs.render.com/cli"
-    fi
-    success "render CLI found"
-}
+# ── 3. Run the importer ─────────────────────────────────────────────────────
+bold "Running Synthea import (typically 1-3 minutes)"
 
-check_render_auth() {
-    log "Checking Render authentication…"
-    if ! render auth whoami &>/dev/null 2>&1; then
-        die "Not authenticated with Render. Run: render login"
-    fi
-    success "Authenticated with Render"
-}
+# The importer's argparse defaults read MYSQL_USER / MYSQL_PASS / MYSQL_DATABASE
+# from env. We override --host (env says clinical-copilot-db) and --port (3306;
+# the default 3307 was for Fly's port-forward proxy).
+render ssh "$RENDER_WEB_SERVICE" sh -c \
+    'cd /opt/seed && python3 import_synthea_to_openemr.py --host "$MYSQL_HOST" --port 3306 --fixtures /opt/seed/fixtures' \
+    || fail "Import failed. Check the output above for the failing query / row."
 
-check_services_deployed() {
-    log "Checking deployed services…"
+success "Import completed"
 
-    if ! render services list 2>/dev/null | grep -q "$RENDER_DB_SERVICE"; then
-        die "Service '$RENDER_DB_SERVICE' not found. Is it deployed?"
-    fi
-    success "Found $RENDER_DB_SERVICE"
+# ── 4. Verify ───────────────────────────────────────────────────────────────
+bold "Verifying import"
 
-    if ! render services list 2>/dev/null | grep -q "$RENDER_WEB_SERVICE"; then
-        die "Service '$RENDER_WEB_SERVICE' not found. Is it deployed?"
-    fi
-    success "Found $RENDER_WEB_SERVICE"
-}
+# verify_import.py does NOT read env vars by default — pass creds explicitly.
+render ssh "$RENDER_WEB_SERVICE" sh -c \
+    'cd /opt/seed && python3 verify_import.py --host "$MYSQL_HOST" --port 3306 --user "$MYSQL_USER" --password "$MYSQL_PASS" --db "$MYSQL_DATABASE"' \
+    || fail "Verification failed. Re-run this script (it'\''s idempotent), or inspect the DB manually."
 
-check_fixtures() {
-    log "Checking fixture files…"
+success "Verification passed"
 
-    if [[ ! -f "$FIXTURES/patients.csv" ]]; then
-        die "patients.csv not found at $FIXTURES/patients.csv"
-    fi
+# ── 5. Done ─────────────────────────────────────────────────────────────────
+bold "Done"
+printf "\nNext steps:\n"
+printf "  1. Open OpenEMR — log in and confirm patients appear in the patient list.\n"
+printf "  2. Optional — register an OpenEMR API client for FHIR-backed agent flows:\n"
+printf "       Administration → Config → API Clients → Register New Client\n"
+printf "       grant_type: client_credentials\n"
+printf "       scopes: patient/Patient.read patient/MedicationRequest.read\n"
+printf "               patient/Observation.read patient/AllergyIntolerance.read\n"
+printf "  3. If you registered an API client, set its credentials on the agent service:\n"
+printf "       Render dashboard → clinical-agent → Environment\n"
+printf "         OPENEMR_FHIR_CLIENT_ID=<id>\n"
+printf "         OPENEMR_FHIR_CLIENT_SECRET=<secret>\n\n"
 
-    for file in medications.csv allergies.csv observations.csv; do
-        if [[ ! -f "$FIXTURES/$file" ]]; then
-            warn "Optional fixture $file not found"
-        fi
-    done
-
-    success "Found patients.csv and related fixtures"
-}
-
-check_mysql_password() {
-    if [[ -z "$DB_PASSWORD" ]]; then
-        die "MYSQL_PASSWORD not set. Export it locally before running this script."
-    fi
-    success "MYSQL_PASSWORD is set"
-}
-
-check_importer_scripts() {
-    log "Checking importer scripts…"
-
-    [[ -f "$IMPORTER" ]] || die "Importer not found at $IMPORTER"
-    success "Found import_synthea_to_openemr.py"
-
-    [[ -f "$VERIFIER" ]] || die "Verifier not found at $VERIFIER"
-    success "Found verify_import.py"
-}
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Main Logic
-# ─────────────────────────────────────────────────────────────────────────────
-
-check_db_seeded() {
-    log "Checking if database is already seeded…"
-
-    # Run a query inside the OpenEMR container to count patients
-    local count
-    count=$(render ssh "$RENDER_WEB_SERVICE" bash -c \
-        "mysql -h '$DB_HOSTNAME' -u '$DB_USER' -p'$DB_PASSWORD' '$DB_NAME' -se \"SELECT COUNT(*) FROM patient_data;\" 2>/dev/null || echo 0" \
-        2>/dev/null || echo 0)
-
-    if [[ -z "$count" ]]; then
-        count=0
-    fi
-
-    if [[ "$count" -gt 0 ]]; then
-        warn "Database already seeded with $count patient(s). Skipping import."
-        return 0  # Already seeded
-    fi
-
-    return 1  # Not seeded
-}
-
-run_import() {
-    log "Running Synthea import in OpenEMR container…"
-
-    # Copy the Python script and fixtures into the container, then run the importer.
-    # Use render ssh to execute the import directly from the OpenEMR service.
-
-    render ssh "$RENDER_WEB_SERVICE" bash -c \
-        "cd /var/www/localhost/htdocs/openemr && \
-         python3 /mnt/import_synthea_to_openemr.py \
-             --host '$DB_HOSTNAME' \
-             --port '$DB_PORT' \
-             --user '$DB_USER' \
-             --password '$DB_PASSWORD' \
-             --database '$DB_NAME' \
-             --fixtures /mnt/fixtures/sample-patients" \
-        || die "Import failed"
-
-    success "Import completed"
-}
-
-run_verify() {
-    log "Verifying import…"
-
-    render ssh "$RENDER_WEB_SERVICE" bash -c \
-        "cd /var/www/localhost/htdocs/openemr && \
-         python3 /mnt/verify_import.py \
-             --host '$DB_HOSTNAME' \
-             --port '$DB_PORT' \
-             --user '$DB_USER' \
-             --password '$DB_PASSWORD' \
-             --db '$DB_NAME'" \
-        || die "Verification failed"
-
-    success "Verification passed"
-}
-
-report_results() {
-    log "Fetching import summary…"
-
-    # Query patient count and seed patient ID
-    local patient_count
-    patient_count=$(render ssh "$RENDER_WEB_SERVICE" bash -c \
-        "mysql -h '$DB_HOSTNAME' -u '$DB_USER' -p'$DB_PASSWORD' '$DB_NAME' -se \
-         \"SELECT COUNT(*) FROM patient_data WHERE pubpid != '' AND pubpid IS NOT NULL;\"" \
-        2>/dev/null || echo "?")
-
-    local seed_pid
-    seed_pid=$(render ssh "$RENDER_WEB_SERVICE" bash -c \
-        "mysql -h '$DB_HOSTNAME' -u '$DB_USER' -p'$DB_PASSWORD' '$DB_NAME' -se \
-         \"SELECT pid FROM patient_data WHERE pubpid = 'f1aa52b9-aded-3188-9386-012244805ebf' LIMIT 1;\"" \
-        2>/dev/null || echo "?")
-
-    echo ""
-    echo "═══════════════════════════════════════════════════════════════════"
-    echo "IMPORT COMPLETE"
-    echo "═══════════════════════════════════════════════════════════════════"
-    echo ""
-    success "Patient count: $patient_count"
-    success "Seed patient UUID: f1aa52b9-aded-3188-9386-012244805ebf"
-    success "Seed patient OpenEMR PID: $seed_pid"
-    echo ""
-    echo "Next steps:"
-    echo "  1. Access OpenEMR:"
-    echo "     https://${RENDER_WEB_SERVICE}.onrender.com/interface/login/login.php"
-    echo "     User: admin"
-    echo ""
-    echo "  2. Register an OpenEMR API client for the agent:"
-    echo "     Administration → Config → API Clients → Register New Client"
-    echo "     Grant type: client_credentials"
-    echo "     Scopes: patient/Patient.read patient/MedicationRequest.read"
-    echo "             patient/Observation.read patient/AllergyIntolerance.read"
-    echo ""
-    echo "═══════════════════════════════════════════════════════════════════"
-    echo ""
-}
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Main Execution
-# ─────────────────────────────────────────────────────────────────────────────
-
-main() {
-    echo ""
-    log "Render Synthea Import Script"
-    log "════════════════════════════════════════════════════════════════════"
-    echo ""
-
-    check_render_cli
-    check_render_auth
-    check_services_deployed
-    check_fixtures
-    check_mysql_password
-    check_importer_scripts
-
-    if check_db_seeded; then
-        log "Database already seeded. Exiting."
-        exit 0
-    fi
-
-    run_import
-    run_verify
-    report_results
-}
-
-main "$@"
+# ── 6. Manual fallback (if `render ssh <service> <cmd>` syntax doesn't work) ──
+# If this script fails at step 1 with an error about ssh syntax, run the
+# following manually instead:
+#
+#   render ssh clinical-copilot
+#   # — once inside the container —
+#   ls /opt/seed/import_synthea_to_openemr.py
+#   mysql -h"$MYSQL_HOST" -u"$MYSQL_USER" -p"$MYSQL_PASS" -D"$MYSQL_DATABASE" -se "SELECT COUNT(*) FROM patient_data;"
+#   cd /opt/seed && python3 import_synthea_to_openemr.py --host "$MYSQL_HOST" --port 3306 --fixtures /opt/seed/fixtures
+#   cd /opt/seed && python3 verify_import.py --host "$MYSQL_HOST" --port 3306 --user "$MYSQL_USER" --password "$MYSQL_PASS" --db "$MYSQL_DATABASE"
+#   exit

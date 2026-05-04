@@ -47,3 +47,18 @@ RUN chown -R apache:root /var/www/localhost/htdocs/openemr/interface/copilot
 # Inject AI Co-Pilot into the standard navigation menu (embedded path, same origin).
 RUN sed -i 's/^]$/,{"label":"AI Co-Pilot","menu_id":"AIcoPilot","url":"\/interface\/copilot\/","target":"_blank","children":[],"requirement":0}]/' \
     /var/www/localhost/htdocs/openemr/interface/main/tabs/menu/menus/standard.json
+
+# ── Synthea seed payload ────────────────────────────────────────────────────
+# Bakes the importer + the 4 CSVs it actually reads (~18 MB) plus pymysql,
+# so `deploy/scripts/seed_render_synthea.sh` can run the importer in-place
+# via `render ssh` without needing to upload anything at runtime.
+# Alpine's `py3-pymysql` avoids pip + PEP 668 friction.
+RUN apk add --no-cache python3 py3-pymysql
+
+RUN mkdir -p /opt/seed/fixtures
+COPY scripts/import_synthea_to_openemr.py /opt/seed/import_synthea_to_openemr.py
+COPY scripts/verify_import.py /opt/seed/verify_import.py
+COPY fixtures/sample-patients/patients.csv     /opt/seed/fixtures/patients.csv
+COPY fixtures/sample-patients/medications.csv  /opt/seed/fixtures/medications.csv
+COPY fixtures/sample-patients/allergies.csv    /opt/seed/fixtures/allergies.csv
+COPY fixtures/sample-patients/observations.csv /opt/seed/fixtures/observations.csv
