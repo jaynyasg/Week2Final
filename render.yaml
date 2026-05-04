@@ -1,0 +1,182 @@
+# render.yaml — Clinical Co-Pilot stack on Render
+#
+# Three services, all in `virginia` (Render's east-coast region; closest analog
+# to Fly's `iad`):
+#
+#   1. clinical-copilot-db  — MariaDB 10.11, Private Service, no public URL.
+#                             Reachable from other Render services in the same
+#                             workspace at hostname `clinical-copilot-db:3306`.
+#                             This satisfies the PR-02 security requirement
+#                             "MySQL not exposed to the internet" — same
+#                             property as Fly's omission of [http_service]
+#                             on fly.db.toml.
+#
+#   2. clinical-copilot     — OpenEMR + Apache + embedded Co-Pilot UI,
+#                             Web Service, public HTTPS. Single instance
+#                             enforced by Render automatically because a disk
+#                             is attached (matches Fly's --ha=false intent).
+#                             Reverse-proxies /agent/* to the agent service via
+#                             CLINICAL_AGENT_INTERNAL_URL.
+#
+#   3. clinical-agent       — FastAPI agent, Web Service, public HTTPS.
+#                             Listens on $PORT (set to 8080 to match the
+#                             existing Dockerfile.agent EXPOSE 8080).
+#
+# Deploy: link this repo to Render and create a Blueprint pointing at
+# render.yaml. Render reads this file and provisions the three services.
+#
+# Secrets with `sync: false` MUST be set manually in the Render dashboard
+# *before* the first deploy or the OpenEMR auto-installer will fail. The
+# deploy_render.sh script generates them in the right format.
+#
+# Mapping back to Fly:
+#   fly.db.toml    → services[0]  (clinical-copilot-db)
+#   fly.toml       → services[1]  (clinical-copilot)
+#   fly.agent.toml → services[2]  (clinical-agent)
+#
+# DO NOT delete fly.toml / fly.db.toml / fly.agent.toml until Phase 7
+# (decommission) — they remain the rollback target during the grace period.
+
+services:
+  # ── 1. MariaDB ───────────────────────────────────────────────────────────
+  # Private Service: no public URL, reachable only by other services in this
+  # Render workspace. Smoke test test_mysql_port_not_exposed will pass.
+  - type: pserv
+    name: clinical-copilot-db
+    runtime: image
+    image:
+      url: docker.io/library/mariadb:10.11
+    region: virginia
+    plan: starter
+    disk:
+      name: mariadb-data
+      mountPath: /var/lib/mysql
+      sizeGB: 3
+    envVars:
+      - key: MYSQL_INITDB_SKIP_TZINFO
+        value: "1"
+      # MARIADB_ prefixed vars (newer mariadb image syntax) — both work for 10.11.
+      - key: MYSQL_ROOT_PASSWORD
+        sync: false   # set in Render dashboard or via deploy_render.sh
+      - key: MYSQL_PASSWORD
+        sync: false
+      - key: MYSQL_USER
+        value: openemr
+      - key: MYSQL_DATABASE
+        value: openemr
+
+  # ── 2. OpenEMR + embedded Co-Pilot UI ────────────────────────────────────
+  # Web Service with persistent disk → Render enforces single instance, which
+  # matches OpenEMR's PHP-file-session requirement automatically.
+  - type: web
+    name: clinical-copilot
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile.fly
+    dockerContext: .
+    region: virginia
+    plan: standard           # 2 GB RAM — OpenEMR auto-installer is memory-hungry
+    healthCheckPath: /interface/login/login.php
+    disk:
+      name: openemr-sites
+      mountPath: /var/www/localhost/htdocs/openemr/sites
+      sizeGB: 3
+    envVars:
+      # Apache binds 80 inside the container; Render routes 443→PORT.
+      - key: PORT
+        value: "80"
+      - key: EASY_DEV_MODE
+        value: "no"
+      - key: EASY_DEV_MODE_NEW
+        value: "no"
+      - key: OPENEMR_PORT
+        value: "80"
+      - key: TRUST_PROXY
+        value: "true"
+      # Apache /agent/* proxy target. Hardcoded to the agent's public Render URL
+      # because Apache mod_proxy needs a full URL with protocol — render.yaml
+      # cannot template `https://` onto a fromService.host value. If the actual
+      # Render-assigned hostname differs (e.g., suffix added for uniqueness),
+      # update this value in the dashboard after first deploy.
+      - key: CLINICAL_AGENT_INTERNAL_URL
+        value: "https://clinical-agent.onrender.com"
+      # ── DB wiring (pulled from the private service automatically) ────────
+      - key: MYSQL_HOST
+        fromService:
+          name: clinical-copilot-db
+          type: pserv
+          property: host         # → clinical-copilot-db
+      - key: MYSQL_USER
+        value: openemr
+      - key: MYSQL_DATABASE
+        value: openemr
+      - key: MYSQL_ROOT_PASS
+        sync: false   # mirror MYSQL_ROOT_PASSWORD from the DB service
+      - key: MYSQL_PASS
+        sync: false   # mirror MYSQL_PASSWORD from the DB service
+      # ── OpenEMR initial admin (created by auto-installer on first boot) ──
+      - key: OE_USER
+        value: admin
+      - key: OE_PASS
+        sync: false   # set once via deploy_render.sh — not recoverable later
+
+  # ── 3. FastAPI agent ─────────────────────────────────────────────────────
+  - type: web
+    name: clinical-agent
+    runtime: docker
+    dockerfilePath: ./Dockerfile.agent
+    dockerContext: .
+    region: virginia
+    plan: starter            # 512 MB matches Fly sizing
+    healthCheckPath: /agent/health
+    envVars:
+      - key: PORT
+        value: "8080"        # matches EXPOSE 8080 in Dockerfile.agent
+      # Agent uses cookie/bearer auth against the OpenEMR origin.
+      # Hardcoded full URL (https:// prefix required by httpx client). If the
+      # actual Render-assigned hostname differs, update in the dashboard.
+      - key: OPENEMR_BASE_URL
+        value: "https://clinical-copilot.onrender.com"
+      # ── Demo / feature flags (mirror current Fly secrets) ────────────────
+      # AGENT_DEMO_BYPASS=1 + X-Agent-Demo-Role short-circuits OpenEMR session
+      # validation. Demo-only by Week 1 ADR — never enable with real PHI.
+      - key: AGENT_DEMO_BYPASS
+        value: "1"
+      # Model-driven CSV cohort tool loop. Required for the demo flow that
+      # uses fixtures/sample-patients/ baked into Dockerfile.agent.
+      - key: AGENT_LLM_CSV_TOOLS
+        value: "1"
+      # CORS allowlist for the standalone chat-ui (different origin from the
+      # embedded /interface/copilot/ path which is same-origin via Apache).
+      # Hardcoded to the chat-ui's expected Render URL.
+      - key: AGENT_CORS_ORIGINS
+        value: "https://clinical-chat-ui.onrender.com"
+      - key: OPENAI_API_KEY
+        sync: false          # paste from existing Fly secret
+      # Optional — set in dashboard if/when used:
+      # - key: ANTHROPIC_API_KEY
+      #   sync: false
+      # - key: LANGFUSE_PUBLIC_KEY
+      #   sync: false
+      # - key: LANGFUSE_SECRET_KEY
+      #   sync: false
+
+  # ── 4. Standalone chat UI (Vite/React + nginx) ───────────────────────────
+  # Distinct from the embedded /interface/copilot/ path. Talks to the agent
+  # over CORS using the URL baked in at build time via VITE_AGENT_BASE_URL.
+  - type: web
+    name: clinical-chat-ui
+    runtime: docker
+    dockerfilePath: ./chat-ui/Dockerfile
+    dockerContext: ./chat-ui
+    region: virginia
+    plan: starter            # 256 MB on Fly → starter on Render (stays warm)
+    healthCheckPath: /
+    envVars:
+      # nginx in chat-ui/Dockerfile EXPOSEs 8080. Render routes 443 → PORT.
+      - key: PORT
+        value: "8080"
+      # Build-time arg (ARG VITE_AGENT_BASE_URL in chat-ui/Dockerfile).
+      # Render passes envVars as Docker build args automatically.
+      # Hardcoded full URL because Vite bakes it into the bundle at build.
+      - key: VITE_AGENT_BASE_URL
+        value: "https://clinical-agent.onrender.com"

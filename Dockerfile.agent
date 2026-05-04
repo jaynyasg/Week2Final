@@ -36,8 +36,11 @@ ENV FIXTURE_PATIENT_CSV_DIR=/app/fixtures/sample-patients
 
 EXPOSE 8080
 
-# Optional local/orchestrator health; Fly uses http_service.checks in fly.agent.toml.
+# Optional local/orchestrator health; Fly uses http_service.checks in fly.agent.toml,
+# Render uses healthCheckPath in render.yaml. PORT comes from the orchestrator
+# (Render injects it; Fly omits it → :- default kicks in).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8080/agent/health || exit 1
+    CMD curl -fsS "http://127.0.0.1:${PORT:-8080}/agent/health" || exit 1
 
-CMD ["uvicorn", "agent.http.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+# Shell form so ${PORT} expands at runtime (exec form + JSON array does not expand env vars).
+CMD sh -c 'exec uvicorn agent.http.app:create_app --factory --host 0.0.0.0 --port "${PORT:-8080}"'
