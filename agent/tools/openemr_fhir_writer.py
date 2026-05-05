@@ -16,24 +16,43 @@ Implements the ``FhirClientProtocol`` defined in
     the search hits.
   - ``create_questionnaire_response`` -> POST ``QuestionnaireResponse``.
 
-Configuration (per ADR-006):
+OpenEMR enforces the SMART on FHIR Backend Services profile for
+``system/*`` scopes — i.e. the token request must use **JWT client
+assertion** (RFC 7523), not ``client_secret``. The writer supports both:
 
-  OPENEMR_BASE_URL          e.g. https://clinical-copilot-4kwb.onrender.com
-  OPENEMR_FHIR_CLIENT_ID    OAuth2 client_id registered in OpenEMR
-  OPENEMR_FHIR_CLIENT_SECRET
+  * Preferred (and required for ``system/*``): provide an RSA private
+    key via ``private_key_path`` or ``private_key_pem``. The client
+    signs an RS384 JWT per request and posts
+    ``client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer``
+    + ``client_assertion=<jwt>`` to the token endpoint.
+  * Fallback for legacy ``patient/*`` clients or unit tests: pass a
+    ``client_secret`` and the writer posts the standard
+    ``grant_type=client_credentials&client_id=..&client_secret=..`` form.
+
+If you registered a SMART-Backend-Services-style client in OpenEMR's
+"Register New App" form (the one with the JSON Web Key Set field), you
+need the JWT path — there is no client_secret for that flow.
+
+Configuration (env vars read by ``from_env()``):
+
+  OPENEMR_BASE_URL              required, e.g. https://clinical-copilot-4kwb.onrender.com
+  OPENEMR_FHIR_CLIENT_ID        required, OAuth2 client_id registered in OpenEMR
+  OPENEMR_FHIR_PRIVATE_KEY_PATH path to PKCS8 PEM private key (preferred)
+  OPENEMR_FHIR_CLIENT_SECRET    fallback when no private key is set
 
 Optional:
 
   OPENEMR_SITE_ID                 OpenEMR site id (default: ``default``)
   OPENEMR_FHIR_TIMEOUT_SECONDS    httpx timeout per request (default: 30)
   OPENEMR_FHIR_MAX_RETRIES        retry count on 429/5xx (default: 3)
+  OPENEMR_FHIR_KEY_ID             explicit ``kid`` for the JWT header.
+                                  When unset, JWT is unsigned-by-kid; some
+                                  OpenEMR builds require it to match the
+                                  registered JWKS kid.
 
-Scopes requested (ADR-006 plus read scopes required for ``If-None-Exist``
-server-side dedup lookups):
-
-  system/DocumentReference.write
-  system/Observation.read system/Observation.write
-  system/QuestionnaireResponse.write
+Scopes requested: see ``_DEFAULT_SCOPES``. Includes ``system/Observation.read``
+in addition to the writes ADR-006 calls for so OpenEMR's server-side
+``If-None-Exist`` lookup doesn't trip on insufficient_scope.
 
 If any required env var is missing, ``OpenEmrFhirWriter.from_env()`` raises
 ``OpenEMRNotConfigured`` (re-exported from the read-side module so callers
@@ -51,6 +70,8 @@ import os
 import random
 import threading
 import time
+import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -76,6 +97,15 @@ _DEFAULT_TIMEOUT_SECONDS = 30.0
 _DEFAULT_MAX_RETRIES = 3
 _TOKEN_REFRESH_FRACTION = 0.8  # refresh once 80% of TTL has elapsed
 _RETRY_STATUS_CODES = {429, 500, 502, 503, 504}
+
+# RFC 7523 client-assertion type for the OAuth2 token endpoint.
+_JWT_ASSERTION_TYPE = (
+    "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+)
+# Per SMART on FHIR Backend Services, RS384 (or ES384) is recommended.
+_JWT_ALGORITHM = "RS384"
+# Lifetime of the client_assertion JWT itself; OpenEMR requires <= 5 min.
+_JWT_ASSERTION_TTL_SECONDS = 240
 
 
 def _site_id() -> str:
@@ -120,20 +150,46 @@ class OpenEmrFhirWriter:
         *,
         base_url: str,
         client_id: str,
-        client_secret: str,
+        client_secret: str | None = None,
+        private_key_pem: bytes | None = None,
+        private_key_path: str | os.PathLike[str] | None = None,
+        key_id: str | None = None,
         site_id: str | None = None,
         scopes: str | None = None,
         timeout_seconds: float | None = None,
         max_retries: int | None = None,
         client: httpx.Client | None = None,
     ) -> None:
-        if not (base_url and client_id and client_secret):
+        if not (base_url and client_id):
             raise OpenEMRNotConfigured(
-                "OpenEmrFhirWriter requires base_url, client_id, client_secret"
+                "OpenEmrFhirWriter requires base_url and client_id"
             )
+
+        # Resolve private-key bytes if supplied (path takes priority over inline
+        # bytes only in the sense that path expands, but they are mutually
+        # exclusive in normal usage).
+        pem: bytes | None = private_key_pem
+        if pem is None and private_key_path:
+            try:
+                with open(private_key_path, "rb") as fh:
+                    pem = fh.read()
+            except OSError as exc:
+                raise OpenEMRNotConfigured(
+                    f"Could not read private key at {private_key_path}: {exc}"
+                ) from exc
+
+        if pem is None and not client_secret:
+            raise OpenEMRNotConfigured(
+                "OpenEmrFhirWriter needs either a private key (for SMART "
+                "Backend Services / system scopes) or a client_secret "
+                "(for legacy patient-scope clients)."
+            )
+
         self._base_url = base_url.rstrip("/")
         self._client_id = client_id
         self._client_secret = client_secret
+        self._private_key_pem = pem
+        self._key_id = key_id
         self._site_id = (site_id or _site_id()).strip() or "default"
         self._scopes = (scopes or _DEFAULT_SCOPES).strip() or _DEFAULT_SCOPES
         self._timeout = timeout_seconds if timeout_seconds is not None else _timeout_seconds()
@@ -151,16 +207,45 @@ class OpenEmrFhirWriter:
 
     @classmethod
     def from_env(cls) -> "OpenEmrFhirWriter":
-        """Build from environment, raising ``OpenEMRNotConfigured`` if missing."""
+        """Build from environment, raising ``OpenEMRNotConfigured`` if missing.
+
+        Resolution order:
+          1. base_url + client_id are required.
+          2. If OPENEMR_FHIR_PRIVATE_KEY_PATH is set, load the PEM and use
+             JWT client assertion. (Required for system/* scopes.)
+          3. Else if OPENEMR_FHIR_CLIENT_SECRET is set, use the legacy
+             form-encoded client_secret flow.
+          4. Else raise OpenEMRNotConfigured.
+        """
         base = (os.environ.get("OPENEMR_BASE_URL") or "").rstrip("/")
         cid = (os.environ.get("OPENEMR_FHIR_CLIENT_ID") or "").strip()
-        sec = (os.environ.get("OPENEMR_FHIR_CLIENT_SECRET") or "").strip()
-        if not (base and cid and sec):
+        if not (base and cid):
             raise OpenEMRNotConfigured(
-                "Set OPENEMR_BASE_URL, OPENEMR_FHIR_CLIENT_ID, "
-                "and OPENEMR_FHIR_CLIENT_SECRET to enable OpenEMR FHIR writes."
+                "Set OPENEMR_BASE_URL and OPENEMR_FHIR_CLIENT_ID to enable "
+                "OpenEMR FHIR writes."
             )
-        return cls(base_url=base, client_id=cid, client_secret=sec)
+        key_path = (
+            os.environ.get("OPENEMR_FHIR_PRIVATE_KEY_PATH") or ""
+        ).strip()
+        secret = (os.environ.get("OPENEMR_FHIR_CLIENT_SECRET") or "").strip()
+        if not key_path and not secret:
+            raise OpenEMRNotConfigured(
+                "Set OPENEMR_FHIR_PRIVATE_KEY_PATH (preferred — required for "
+                "system/* scopes) or OPENEMR_FHIR_CLIENT_SECRET (fallback for "
+                "patient/* scope clients)."
+            )
+        kid = (os.environ.get("OPENEMR_FHIR_KEY_ID") or "").strip() or None
+        scopes_override = (
+            os.environ.get("OPENEMR_FHIR_SCOPES") or ""
+        ).strip() or None
+        return cls(
+            base_url=base,
+            client_id=cid,
+            client_secret=secret or None,
+            private_key_path=key_path or None,
+            key_id=kid,
+            scopes=scopes_override,
+        )
 
     # -- internals --------------------------------------------------------
 
@@ -175,6 +260,70 @@ class OpenEmrFhirWriter:
 
     def _fhir_url(self, path: str) -> str:
         return f"{self._base_url}/apis/{self._site_id}/fhir/{path.lstrip('/')}"
+
+    @property
+    def _uses_jwt_assertion(self) -> bool:
+        return self._private_key_pem is not None
+
+    def _build_client_assertion(self, *, now: int | None = None) -> str:
+        """Build and sign a SMART Backend Services client_assertion JWT.
+
+        Claims per RFC 7523 + SMART on FHIR:
+          iss = sub = client_id
+          aud = token endpoint URL
+          jti = unique uuid (mitigates replay)
+          iat = now
+          exp = now + _JWT_ASSERTION_TTL_SECONDS
+
+        Algorithm: RS384. Header includes ``kid`` if configured; many
+        OpenEMR builds require kid to match the JWKS we registered.
+        """
+        if self._private_key_pem is None:
+            raise RuntimeError("JWT assertion requested without a private key")
+        # Local import so the module loads without PyJWT/cryptography for the
+        # client_secret-only path.
+        import jwt  # type: ignore[import-untyped]
+
+        if now is None:
+            now = int(datetime.now(timezone.utc).timestamp())
+        claims = {
+            "iss": self._client_id,
+            "sub": self._client_id,
+            "aud": self._token_url(),
+            "jti": uuid.uuid4().hex,
+            "iat": now,
+            "exp": now + _JWT_ASSERTION_TTL_SECONDS,
+        }
+        headers: dict[str, Any] = {"alg": _JWT_ALGORITHM, "typ": "JWT"}
+        if self._key_id:
+            headers["kid"] = self._key_id
+        return jwt.encode(
+            claims, self._private_key_pem, algorithm=_JWT_ALGORITHM,
+            headers=headers,
+        )
+
+    def _token_request_body(self) -> dict[str, str]:
+        """Form body for the OAuth2 token request.
+
+        - With a private key: ``grant_type`` + ``client_assertion_type`` +
+          ``client_assertion`` + ``scope``. ``client_id`` is **not** sent
+          here per SMART Backend Services (it's inside the assertion).
+        - Without: legacy ``client_id`` + ``client_secret`` + ``scope``.
+        """
+        if self._uses_jwt_assertion:
+            return {
+                "grant_type": "client_credentials",
+                "client_assertion_type": _JWT_ASSERTION_TYPE,
+                "client_assertion": self._build_client_assertion(),
+                "scope": self._scopes,
+            }
+        assert self._client_secret is not None  # checked in __init__
+        return {
+            "grant_type": "client_credentials",
+            "client_id": self._client_id,
+            "client_secret": self._client_secret,
+            "scope": self._scopes,
+        }
 
     def _get_access_token(self) -> str:
         """Return a cached or freshly-fetched OAuth2 access token.
@@ -191,12 +340,7 @@ class OpenEmrFhirWriter:
             try:
                 resp = client.post(
                     self._token_url(),
-                    data={
-                        "grant_type": "client_credentials",
-                        "client_id": self._client_id,
-                        "client_secret": self._client_secret,
-                        "scope": self._scopes,
-                    },
+                    data=self._token_request_body(),
                     timeout=self._timeout,
                 )
             finally:
@@ -206,7 +350,7 @@ class OpenEmrFhirWriter:
             if resp.status_code != 200:
                 raise OpenEMRNotConfigured(
                     f"OAuth token endpoint returned {resp.status_code}: "
-                    f"{resp.text[:200]!r}"
+                    f"{resp.text[:300]!r}"
                 )
             data = resp.json()
             access_token = data.get("access_token")
@@ -218,7 +362,9 @@ class OpenEmrFhirWriter:
             self._token = str(access_token)
             self._token_expires_at = now + expires_in * _TOKEN_REFRESH_FRACTION
             _LOG.info(
-                "openemr_fhir_writer_token_refreshed expires_in=%d refresh_at=+%.0fs",
+                "openemr_fhir_writer_token_refreshed auth=%s expires_in=%d "
+                "refresh_at=+%.0fs",
+                "jwt" if self._uses_jwt_assertion else "secret",
                 expires_in, expires_in * _TOKEN_REFRESH_FRACTION,
             )
             return self._token

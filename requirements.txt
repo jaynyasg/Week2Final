@@ -16,3 +16,6 @@ rank_bm25>=0.2.2
 cohere>=5.0.0
 # W2 multi-agent graph
 langgraph>=0.2.0,<0.3.0
+# W2 OpenEMR FHIR writer (SMART Backend Services / JWT client assertion)
+PyJWT>=2.8.0
+cryptography>=42.0.0

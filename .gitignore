@@ -34,3 +34,7 @@ chat-ui/node_modules/
 Thumbs.db
 *.swp
 *.swo
+
+# Local-only secrets — OpenEMR FHIR writer keypair etc.
+secrets/
+*.pem

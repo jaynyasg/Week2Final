@@ -648,3 +648,284 @@ class TestDefaultFhirClientFactory:
         assert isinstance(client, _StubFhirClient)
         assert any("falling back to _StubFhirClient" in m
                    for m in caplog.messages)
+
+
+# --------------------------------------------------------------------------- #
+# JWT client assertion path (SMART Backend Services)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture(scope="module")
+def _rsa_keypair_pem() -> tuple[bytes, object]:
+    """Generate an RSA keypair once per module; returns (PEM bytes, public_key)."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    pk = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = pk.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    return pem, pk.public_key()
+
+
+def _jwt_writer(handler: _RecordingHandler, pem: bytes, **overrides):
+    transport = httpx.MockTransport(handler)
+    client = httpx.Client(transport=transport, timeout=5.0)
+    kwargs: dict[str, Any] = dict(
+        base_url="https://emr.example.com",
+        client_id="cid-jwt",
+        private_key_pem=pem,
+        site_id="default",
+        max_retries=3,
+        client=client,
+    )
+    kwargs.update(overrides)
+    return OpenEmrFhirWriter(**kwargs)
+
+
+class TestJwtAssertionConstructor:
+    def test_jwt_path_does_not_require_client_secret(self, _rsa_keypair_pem):
+        pem, _ = _rsa_keypair_pem
+        # No client_secret, no exception.
+        OpenEmrFhirWriter(
+            base_url="https://emr.example.com",
+            client_id="cid",
+            private_key_pem=pem,
+        )
+
+    def test_neither_secret_nor_key_raises(self):
+        with pytest.raises(OpenEMRNotConfigured):
+            OpenEmrFhirWriter(
+                base_url="https://emr.example.com",
+                client_id="cid",
+            )
+
+    def test_private_key_path_loads(self, tmp_path, _rsa_keypair_pem):
+        pem, _ = _rsa_keypair_pem
+        path = tmp_path / "key.pem"
+        path.write_bytes(pem)
+        w = OpenEmrFhirWriter(
+            base_url="https://emr.example.com",
+            client_id="cid",
+            private_key_path=str(path),
+        )
+        assert w._uses_jwt_assertion
+
+    def test_private_key_path_missing_raises(self, tmp_path):
+        with pytest.raises(OpenEMRNotConfigured):
+            OpenEmrFhirWriter(
+                base_url="https://emr.example.com",
+                client_id="cid",
+                private_key_path=str(tmp_path / "does_not_exist.pem"),
+            )
+
+
+class TestJwtAssertionRequestBody:
+    def test_token_body_has_client_assertion_not_secret(self, _rsa_keypair_pem):
+        pem, _ = _rsa_keypair_pem
+        h = _RecordingHandler()
+        h.queue_token_response(access_token="tok-jwt-1", expires_in=300)
+        h.queue_fhir_response(
+            "DocumentReference",
+            httpx.Response(201, json={"resourceType": "DocumentReference",
+                                      "id": "d1"}),
+        )
+        w = _jwt_writer(h, pem)
+        w.upload_document_reference(
+            patient_id="abc", file_bytes=b"x",
+            content_type="application/pdf", title="t",
+        )
+        token_req = next(r for r in h.requests if str(r.url).endswith("/token"))
+        body = token_req.content.decode()
+        assert "grant_type=client_credentials" in body
+        # JWT-assertion clients do NOT send client_id/client_secret as form
+        # params — those facts live inside the assertion JWT.
+        assert "client_secret=" not in body
+        assert "client_id=" not in body
+        assert (
+            "client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3A"
+            "client-assertion-type%3Ajwt-bearer"
+        ) in body
+        assert "client_assertion=" in body
+        assert "scope=" in body
+
+    def test_assertion_jwt_is_signed_and_well_formed(self, _rsa_keypair_pem):
+        import jwt as pyjwt
+        pem, public_key = _rsa_keypair_pem
+        h = _RecordingHandler()
+        h.queue_token_response()
+        h.queue_fhir_response(
+            "DocumentReference",
+            httpx.Response(201, json={"resourceType": "DocumentReference",
+                                      "id": "d1"}),
+        )
+        w = _jwt_writer(h, pem, key_id="kid-1")
+        w.upload_document_reference(
+            patient_id="abc", file_bytes=b"x",
+            content_type="application/pdf", title="t",
+        )
+        token_req = next(r for r in h.requests if str(r.url).endswith("/token"))
+        # Pull client_assertion out of the form body.
+        body = token_req.content.decode()
+        assertion = next(
+            kv.split("=", 1)[1] for kv in body.split("&")
+            if kv.startswith("client_assertion=")
+        )
+        # urldecode +/% in the JWT
+        from urllib.parse import unquote
+        assertion = unquote(assertion)
+
+        # Header
+        header = pyjwt.get_unverified_header(assertion)
+        assert header["alg"] == "RS384"
+        assert header["typ"] == "JWT"
+        assert header["kid"] == "kid-1"
+
+        # Verify signature with the matching public key + check claims.
+        claims = pyjwt.decode(
+            assertion,
+            public_key,
+            algorithms=["RS384"],
+            audience="https://emr.example.com/oauth2/default/token",
+        )
+        assert claims["iss"] == "cid-jwt"
+        assert claims["sub"] == "cid-jwt"
+        assert claims["aud"] == "https://emr.example.com/oauth2/default/token"
+        assert "jti" in claims and len(claims["jti"]) >= 16
+        # exp must be future, iat must be present, exp - iat <= 5min
+        assert claims["exp"] > claims["iat"]
+        assert claims["exp"] - claims["iat"] <= 300
+
+    def test_kid_omitted_when_not_configured(self, _rsa_keypair_pem):
+        import jwt as pyjwt
+        pem, _ = _rsa_keypair_pem
+        h = _RecordingHandler()
+        h.queue_token_response()
+        h.queue_fhir_response(
+            "DocumentReference",
+            httpx.Response(201, json={"resourceType": "DocumentReference",
+                                      "id": "d1"}),
+        )
+        w = _jwt_writer(h, pem)  # no key_id
+        w.upload_document_reference(
+            patient_id="abc", file_bytes=b"x",
+            content_type="application/pdf", title="t",
+        )
+        token_req = next(r for r in h.requests if str(r.url).endswith("/token"))
+        body = token_req.content.decode()
+        from urllib.parse import unquote
+        assertion = unquote(next(
+            kv.split("=", 1)[1] for kv in body.split("&")
+            if kv.startswith("client_assertion=")
+        ))
+        header = pyjwt.get_unverified_header(assertion)
+        assert "kid" not in header
+
+    def test_jti_is_unique_per_assertion(self, _rsa_keypair_pem):
+        """Each token-refresh produces a fresh jti (replay protection)."""
+        pem, _ = _rsa_keypair_pem
+        w = OpenEmrFhirWriter(
+            base_url="https://emr.example.com",
+            client_id="cid",
+            private_key_pem=pem,
+        )
+        a1 = w._build_client_assertion()
+        a2 = w._build_client_assertion()
+        # Different jti -> different assertion bodies
+        assert a1 != a2
+
+
+class TestFromEnvJwtPath:
+    def test_env_with_private_key_path_uses_jwt(
+        self, monkeypatch, tmp_path, _rsa_keypair_pem,
+    ):
+        pem, _ = _rsa_keypair_pem
+        path = tmp_path / "key.pem"
+        path.write_bytes(pem)
+        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
+        monkeypatch.setenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", str(path))
+        monkeypatch.delenv("OPENEMR_FHIR_CLIENT_SECRET", raising=False)
+        w = OpenEmrFhirWriter.from_env()
+        assert w._uses_jwt_assertion
+
+    def test_env_with_only_secret_uses_secret_path(self, monkeypatch):
+        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_SECRET", "csec")
+        monkeypatch.delenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", raising=False)
+        w = OpenEmrFhirWriter.from_env()
+        assert not w._uses_jwt_assertion
+
+    def test_env_without_either_raises(self, monkeypatch):
+        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
+        monkeypatch.delenv("OPENEMR_FHIR_CLIENT_SECRET", raising=False)
+        monkeypatch.delenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", raising=False)
+        with pytest.raises(OpenEMRNotConfigured):
+            OpenEmrFhirWriter.from_env()
+
+    def test_env_with_key_id_passes_through(
+        self, monkeypatch, tmp_path, _rsa_keypair_pem,
+    ):
+        pem, _ = _rsa_keypair_pem
+        path = tmp_path / "key.pem"
+        path.write_bytes(pem)
+        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
+        monkeypatch.setenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", str(path))
+        monkeypatch.setenv("OPENEMR_FHIR_KEY_ID", "2026-05-05")
+        w = OpenEmrFhirWriter.from_env()
+        assert w._key_id == "2026-05-05"
+            private_key_pem=pem,
+        )
+        a1 = w._build_client_assertion()
+        a2 = w._build_client_assertion()
+        # Different jti -> different assertion bodies
+        assert a1 != a2
+
+
+class TestFromEnvJwtPath:
+    def test_env_with_private_key_path_uses_jwt(
+        self, monkeypatch, tmp_path, _rsa_keypair_pem,
+    ):
+        pem, _ = _rsa_keypair_pem
+        path = tmp_path / "key.pem"
+        path.write_bytes(pem)
+        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
+        monkeypatch.setenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", str(path))
+        monkeypatch.delenv("OPENEMR_FHIR_CLIENT_SECRET", raising=False)
+        w = OpenEmrFhirWriter.from_env()
+        assert w._uses_jwt_assertion
+
+    def test_env_with_only_secret_uses_secret_path(self, monkeypatch):
+        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_SECRET", "csec")
+        monkeypatch.delenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", raising=False)
+        w = OpenEmrFhirWriter.from_env()
+        assert not w._uses_jwt_assertion
+
+    def test_env_without_either_raises(self, monkeypatch):
+        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
+        monkeypatch.delenv("OPENEMR_FHIR_CLIENT_SECRET", raising=False)
+        monkeypatch.delenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", raising=False)
+        with pytest.raises(OpenEMRNotConfigured):
+            OpenEmrFhirWriter.from_env()
+
+    def test_env_with_key_id_passes_through(
+        self, monkeypatch, tmp_path, _rsa_keypair_pem,
+    ):
+        pem, _ = _rsa_keypair_pem
+        path = tmp_path / "key.pem"
+        path.write_bytes(pem)
+        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
+        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
+        monkeypatch.setenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", str(path))
+        monkeypatch.setenv("OPENEMR_FHIR_KEY_ID", "2026-05-05")
+        w = OpenEmrFhirWriter.from_env()
+        assert w._key_id == "2026-05-05"
