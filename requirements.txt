@@ -6,7 +6,7 @@ pydantic>=2.9.0
 pytest>=8.0.0
 pytest-asyncio>=0.24.0
 slowapi>=0.1.9
-ruff>=0.8.0
+ruff>=0.15.12
 # W2 multimodal ingestion
 pypdfium2>=4.30.0
 reportlab>=4.2.0
