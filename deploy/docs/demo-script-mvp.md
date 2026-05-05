@@ -73,15 +73,18 @@ Smoke script base64-encodes the fixture and POSTs to the **deployed** `/agent/ch
 > carries a bounding-box citation pointing to the exact pixel region
 > on the page it came from."
 
-**As the trace prints — point at the per-hop output:**
-> "Eight to eleven lab results, abnormal flags detected for glucose
-> high and potassium low. Strict schema rejects any malformed VLM
-> output as an `ExtractionError` rather than a wrong answer."
+**As the trace prints — point at the `EXTRACTION SUMMARIES` block:**
+> "Ten lab results extracted, two abnormal — Fasting Glucose 112 high
+> (reference 70-99), Potassium 3.4 low (reference 3.5-5.1). Strict
+> schema rejects any malformed VLM output as an `ExtractionError`
+> rather than a wrong answer."
 
 **As the final answer prints — pause, then:**
-> "Cost on this run: about six-tenths of a cent. The ground truth this
-> answer cites is the extraction itself — every claim is anchored to
-> a value the document actually contains."
+> "Cost on this run: $0.0058 — within the $0.006 ADR-002 budget for a
+> single lab extraction. The ground truth this answer cites is the
+> extraction itself — every clinical claim is anchored to a value the
+> document actually contains, with the abnormal-flag and reference range
+> printed alongside."
 
 ---
 

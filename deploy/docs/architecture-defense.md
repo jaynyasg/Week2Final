@@ -207,6 +207,9 @@ short-circuit. PRD explicitly warned against scope creep beyond this."
 
 ---
 
+
+**Option B amendment (2026-05-05):** the supervisor is now reachable via the deployed `POST /agent/chat` endpoint with inline-base64 attachments (`AttachmentBlob`, max 4 per turn). Verified live: HTTP 200 with 10 lab results extracted, 2 abnormal flags surfaced (Fasting Glucose 112 [high], Potassium 3.4 [low]), `$0.0058` extraction cost, 42.7 s end-to-end including Render cold-start. Snapshot at `.planning/eval-artifacts/2026-05-05-option-b-deployed-smoke.md`. The deploy round-trip surfaced three runtime gaps that local tests had stubbed past — missing `pillow` (lazy-imported by `pypdfium2.bitmap.to_pil()`), missing `eval/corpus/` in the Docker image, and the default 256 KB body limit — all documented inline in `deploy/requirements-agent.txt`, `Dockerfile.agent`, and the Render env. Defense one-liner: "the W2 graph isn't a slide — it's the production code path your smoke just ran against, returning structured extractions with their costs."
+
 ## What's NOT in this build (intentionally)
 
 The grader may ask "where's the critic agent?" or "where's the third

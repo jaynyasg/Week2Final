@@ -66,8 +66,8 @@ That smoke script base64-encodes the lab fixture and POSTs it to the **deployed*
 **While it runs (~25-30 seconds; first call after Render cold-start may add ~10s), narrate over the printed JSON sections:**
 > "This pipeline opens the lab PDF, renders it to images at 200 DPI, and sends the pages to gpt-4o-mini with a strict Pydantic schema. The extractor returns one Observation per result row — glucose, sodium, potassium, the rest of the CMP — every value with a bounding box pointing to the exact pixels on the page it came from. That's our anti-hallucination contract: if the model invents a value, the bbox citation can't validate, the schema rejects, and we surface an extraction error instead of a wrong answer."
 
-**Point at the extraction output as test_graph_live's structured output prints:**
-> "Eight to eleven lab results, two abnormal flags — glucose high, potassium low. That matches the rubric our 50-case eval set checks against. Now the supervisor sees the extraction is done, hands off to the evidence retriever, then to the answerer."
+**Point at the printed `EXTRACTION SUMMARIES` block:**
+> "Ten lab results extracted, two abnormal flags — Fasting Glucose 112 mg/dL [high], reference range 70-99, and Potassium 3.4 mmol/L [low], reference range 3.5-5.1. Cost $0.0058 — under the $0.006 ADR-002 budget. The supervisor sees the extraction is done, hands off to the evidence retriever, then to the answerer."
 
 **When the final answer prints:**
 > "The answer cites the extracted glucose value with its bbox, AND cites the ADA glycemic-targets corpus chunk. Two-sided grounding."
@@ -115,7 +115,7 @@ Same deployed endpoint, different doc-type. The supervisor routes intake forms t
 >
 > **Two**: state is content-addressed pointers, not full payloads. The supervisor moves SHA-256 digests between nodes and the workers materialize from a CAS. Keeps the LangGraph state object compact and makes handoffs trivially serializable. ADR-003.
 >
-> **Three**: VLM is OpenAI gpt-4o-mini, not Qwen2-VL. Measured behavior at $0.006 per lab and $0.009 per intake; Qwen had hallucination-on-bbox issues we couldn't burn through in week 1. ADR-002.
+> **Three**: VLM is OpenAI gpt-4o-mini, not Qwen2-VL. Measured behavior at ~$0.006 per lab and ~$0.009 per intake — the live deployed smoke on 2026-05-05 came in at $0.0058 for the basic-metabolic fixture, comfortably under budget. Qwen had hallucination-on-bbox issues we couldn't burn through in week 1. ADR-002.
 >
 > **Four**: persistence. Original ADR-006 wanted FHIR round-trip into OpenEMR. After ten hours of probing the deployed OpenEMR I found the FHIR API is read-only on this build, system scopes get rejected at the token endpoint, and the Standard API requires a password grant that's disabled at the OAuth-server level. Rather than burn project time on OpenEMR config, I pivoted to LocalFactsStore — agent-side JSONL persistence, same `FhirClientProtocol` contract. The FHIR writer code is shipped and tested, dormant behind one env-var flag, so the day OpenEMR's writes are unblocked we round-trip again. The ADR amendment documents the discovery in detail.
 >
