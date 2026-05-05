@@ -37,4 +37,19 @@ export const strings = {
     "One-click prompts for the synthetic seed patient (see deploy/CLINICIAN-WORKFLOWS.md). Uses demo role + patient ID; send after reviewing the draft.",
   workflowApply: "Load prompt",
   toolSummary: "Tool trace (structured)",
+
+  // Option B (2026-05-05): attachments + structured-extraction display
+  attachmentsLabel: "Attachments",
+  attachmentDocType: "Document type",
+  attachmentAdd: "Attach PDF",
+  attachmentRemove: "Remove",
+  attachmentEmptyHint:
+    "Optional: attach lab PDFs or intake forms (max 4, ~7 MB each) and the agent will extract structured facts and ground its answer.",
+  attachmentsTooMany: "At most {n} attachments per turn.",
+  attachmentTooLarge:
+    "{name} is {size}; the per-attachment limit is {cap}. Split or compress the PDF and try again.",
+  extractedSummaryHeading: "Extracted from this turn",
+  extractionCost: "Extraction cost",
+  citationsHeading: "Guideline citations",
+  citationOpen: "open",
 } as const;

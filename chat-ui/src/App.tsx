@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type KeyboardEvent,
 } from "react";
 import "./App.css";
@@ -12,6 +13,26 @@ import { strings } from "./strings/en";
 import { CLINICIAN_WORKFLOWS, DEMO_SEED_PATIENT_ID } from "./workflows";
 
 type ChatRow = { role: string; content: string };
+
+type DocType = "lab_pdf" | "intake_form";
+
+type ExtractionSummary = {
+  doc_type: DocType;
+  document_reference_id: string;
+  n_results: number;
+  n_abnormal: number;
+  n_medications: number;
+  n_allergies: number;
+  n_family_history: number;
+  cost_usd: string;
+  latency_ms: number;
+};
+
+type EvidenceCitation = {
+  chunk_id: string;
+  section: string;
+  url: string;
+};
 
 type ChatResponse = {
   assistant_message: string;
@@ -21,9 +42,31 @@ type ChatResponse = {
   tool_result_keys: string[];
   tool_execution_summary?: Array<Record<string, unknown>> | null;
   messages: ChatRow[];
+  // Option B (graph path) — present on every response, empty when no
+  // attachments were sent.
+  extraction_summaries?: ExtractionSummary[];
+  evidence_citations?: EvidenceCitation[];
+  extraction_cost_usd?: string;
+};
+
+type SelectedAttachment = {
+  // Stable key so React list reconciles cleanly when items get removed.
+  id: string;
+  file: File;
+  doc_type: DocType;
 };
 
 const ROLES = ["PHYSICIAN", "CLINICIAN", "ADMIN"] as const;
+const DOC_TYPES: ReadonlyArray<{ value: DocType; label: string }> = [
+  { value: "lab_pdf", label: "Lab PDF" },
+  { value: "intake_form", label: "Intake form" },
+];
+
+const MAX_ATTACHMENTS = 4;
+// Match backend AGENT_MAX_BODY_BYTES (10 MB) -- but the body wraps base64 +
+// other fields, so cap raw file bytes a bit lower so we don't blow up the
+// request before it reaches Pydantic.
+const MAX_RAW_BYTES_PER_FILE = 7 * 1024 * 1024;
 
 type AuthMode = "openemr" | "demo" | "bearer";
 
@@ -41,6 +84,51 @@ function chatEndpoint(): string {
 function randomSession(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
   return `sess-${Date.now()}`;
+}
+
+function newAttachmentId(): string {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return `att-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      // FileReader.readAsDataURL returns "data:<mime>;base64,<payload>"; the
+      // backend rejects the prefix on purpose, so we strip everything up to
+      // and including the first comma.
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const comma = result.indexOf(",");
+      if (comma < 0) {
+        reject(new Error("Unexpected FileReader result (no comma in data URL)."));
+        return;
+      }
+      resolve(result.slice(comma + 1));
+    };
+    reader.onerror = () =>
+      reject(reader.error || new Error("FileReader failed to read attachment."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatBytes(n: number): string {
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${n} B`;
+}
+
+function summaryHeadline(s: ExtractionSummary): string {
+  if (s.doc_type === "lab_pdf") {
+    return `${s.n_results} result${s.n_results === 1 ? "" : "s"} (${s.n_abnormal} abnormal)`;
+  }
+  // intake_form
+  const parts: string[] = [];
+  if (s.n_medications) parts.push(`${s.n_medications} med${s.n_medications === 1 ? "" : "s"}`);
+  if (s.n_allergies) parts.push(`${s.n_allergies} allerg${s.n_allergies === 1 ? "y" : "ies"}`);
+  if (s.n_family_history)
+    parts.push(`${s.n_family_history} family-hx entr${s.n_family_history === 1 ? "y" : "ies"}`);
+  return parts.length ? parts.join(", ") : "no structured fields extracted";
 }
 
 function LoadingSkeleton() {
@@ -71,11 +159,20 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [lastMeta, setLastMeta] = useState<string | null>(null);
   const [toolSummary, setToolSummary] = useState<string | null>(null);
+
+  // Option B: attachments awaiting send + structured fields from last response
+  const [attachments, setAttachments] = useState<SelectedAttachment[]>([]);
+  const [nextDocType, setNextDocType] = useState<DocType>("lab_pdf");
+  const [extractionSummaries, setExtractionSummaries] = useState<ExtractionSummary[]>([]);
+  const [evidenceCitations, setEvidenceCitations] = useState<EvidenceCitation[]>([]);
+  const [extractionCostUsd, setExtractionCostUsd] = useState<string>("0");
+
   const [online, setOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
   const [liveStatus, setLiveStatus] = useState<string>("");
   const sessionRef = useRef(randomSession());
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const endpoint = useMemo(() => chatEndpoint(), []);
 
@@ -94,6 +191,45 @@ export default function App() {
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
     };
+  }, []);
+
+  const onPickFiles = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => {
+      const picked = Array.from(e.target.files || []);
+      // Reset the input so picking the same file twice in a row still fires.
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (picked.length === 0) return;
+      setError(null);
+      setAttachments((prev) => {
+        const next = [...prev];
+        for (const f of picked) {
+          if (next.length >= MAX_ATTACHMENTS) {
+            setError(strings.attachmentsTooMany.replace("{n}", String(MAX_ATTACHMENTS)));
+            break;
+          }
+          if (f.size > MAX_RAW_BYTES_PER_FILE) {
+            setError(
+              strings.attachmentTooLarge
+                .replace("{name}", f.name)
+                .replace("{size}", formatBytes(f.size))
+                .replace("{cap}", formatBytes(MAX_RAW_BYTES_PER_FILE)),
+            );
+            continue;
+          }
+          next.push({ id: newAttachmentId(), file: f, doc_type: nextDocType });
+        }
+        return next;
+      });
+    },
+    [nextDocType],
+  );
+
+  const removeAttachment = useCallback((id: string) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  const updateAttachmentDocType = useCallback((id: string, doc_type: DocType) => {
+    setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, doc_type } : a)));
   }, []);
 
   const send = useCallback(async () => {
@@ -136,20 +272,42 @@ export default function App() {
       }
     }
 
+    // Encode attachments (if any) BEFORE optimistic UI updates so a
+    // FileReader failure rolls back cleanly.
+    let encoded: Array<{ doc_type: DocType; filename: string; content_base64: string }> = [];
+    if (attachments.length > 0) {
+      try {
+        encoded = await Promise.all(
+          attachments.map(async (a) => ({
+            doc_type: a.doc_type,
+            filename: a.file.name,
+            content_base64: await fileToBase64(a.file),
+          })),
+        );
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        setLoading(false);
+        return;
+      }
+    }
+
     const prior = rows;
     const optimistic: ChatRow[] = [...prior, { role: "user", content: text }];
     setRows(optimistic);
     setDraft("");
 
+    const body: Record<string, unknown> = {
+      patient_id: patientId.trim() || "demo-patient",
+      user_message: text,
+      messages: prior,
+    };
+    if (encoded.length > 0) body.attachments = encoded;
+
     try {
       const init: RequestInit = {
         method: "POST",
         headers,
-        body: JSON.stringify({
-          patient_id: patientId.trim() || "demo-patient",
-          user_message: text,
-          messages: prior,
-        }),
+        body: JSON.stringify(body),
         credentials:
           authMode === "bearer" || (authMode === "openemr" && isEmbedded) ? "include" : "same-origin",
       };
@@ -185,6 +343,15 @@ export default function App() {
       } else {
         setToolSummary(null);
       }
+      // Option B fields -- always present on a 200, default-empty when no
+      // attachments were sent.
+      setExtractionSummaries(data.extraction_summaries ?? []);
+      setEvidenceCitations(data.evidence_citations ?? []);
+      setExtractionCostUsd(data.extraction_cost_usd ?? "0");
+      // Drop attachments after a successful turn -- they've been processed
+      // and their tempfiles on the server are gone. The user can attach
+      // new ones for the next turn.
+      setAttachments([]);
     } catch (e) {
       setRows(prior);
       setDraft(text);
@@ -192,7 +359,19 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [authMode, bearerToken, draft, endpoint, loading, online, patientId, role, rows]);
+  }, [
+    attachments,
+    authMode,
+    bearerToken,
+    draft,
+    endpoint,
+    loading,
+    online,
+    patientId,
+    role,
+    rows,
+    sessionCookie,
+  ]);
 
   const applyWorkflow = useCallback(
     (preset: (typeof CLINICIAN_WORKFLOWS)[number]) => {
@@ -401,12 +580,162 @@ export default function App() {
           )}
         </div>
         {lastMeta ? <div className="meta">{lastMeta}</div> : null}
+
+        {extractionSummaries.length > 0 ? (
+          <details className="tool-trace" open>
+            <summary>
+              {strings.extractedSummaryHeading} ({extractionSummaries.length}) — {strings.extractionCost}: ${extractionCostUsd}
+            </summary>
+            <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.1rem", lineHeight: 1.55 }}>
+              {extractionSummaries.map((s) => (
+                <li key={s.document_reference_id}>
+                  <strong>{s.doc_type}</strong>
+                  {" — "}
+                  <code style={{ color: "var(--accent)" }}>{s.document_reference_id}</code>
+                  {" — "}
+                  {summaryHeadline(s)}
+                  {" — "}
+                  <span style={{ color: "var(--muted)" }}>
+                    ${s.cost_usd}, {s.latency_ms} ms
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+
+        {evidenceCitations.length > 0 ? (
+          <details className="tool-trace" open>
+            <summary>
+              {strings.citationsHeading} ({evidenceCitations.length})
+            </summary>
+            <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.1rem", lineHeight: 1.55 }}>
+              {evidenceCitations.map((c) => (
+                <li key={c.chunk_id}>
+                  <code style={{ color: "var(--accent)" }}>{c.chunk_id}</code> — {c.section}
+                  {" — "}
+                  <a
+                    href={c.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    {strings.citationOpen}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+
         {toolSummary ? (
           <details className="tool-trace">
             <summary>{strings.toolSummary}</summary>
             <pre className="tool-trace-pre">{toolSummary}</pre>
           </details>
         ) : null}
+
+        {/* ── Attachments selector (Option B) ──────────────────────────── */}
+        <div className="grid" style={{ marginTop: "1rem" }}>
+          <div className="field" style={{ gap: "0.5rem" }}>
+            <span className="key">
+              {strings.attachmentsLabel} ({attachments.length} / {MAX_ATTACHMENTS})
+            </span>
+            <div className="row" style={{ gap: "0.6rem", flexWrap: "wrap" }}>
+              <label className="field" style={{ margin: 0, minWidth: "10rem" }}>
+                <span className="key" style={{ fontSize: "0.85rem" }}>
+                  {strings.attachmentDocType}
+                </span>
+                <select
+                  value={nextDocType}
+                  onChange={(e) => setNextDocType(e.target.value as DocType)}
+                  aria-label={strings.attachmentDocType}
+                  disabled={loading}
+                >
+                  {DOC_TYPES.map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn btn-workflow"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={loading || attachments.length >= MAX_ATTACHMENTS}
+                aria-label={strings.attachmentAdd}
+                style={{ alignSelf: "flex-end" }}
+              >
+                {strings.attachmentAdd}
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                multiple
+                onChange={onPickFiles}
+                style={{ display: "none" }}
+                aria-hidden="true"
+              />
+            </div>
+            {attachments.length > 0 ? (
+              <ul
+                style={{
+                  margin: "0.5rem 0 0",
+                  paddingLeft: 0,
+                  listStyle: "none",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.35rem",
+                }}
+              >
+                {attachments.map((a) => (
+                  <li
+                    key={a.id}
+                    className="row"
+                    style={{
+                      gap: "0.5rem",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      fontSize: "0.92rem",
+                    }}
+                  >
+                    <span style={{ flex: "1 1 14rem", minWidth: 0 }}>
+                      <code style={{ color: "var(--accent)" }}>{a.file.name}</code>{" "}
+                      <span style={{ color: "var(--muted)" }}>({formatBytes(a.file.size)})</span>
+                    </span>
+                    <select
+                      value={a.doc_type}
+                      onChange={(e) => updateAttachmentDocType(a.id, e.target.value as DocType)}
+                      aria-label={`${strings.attachmentDocType} for ${a.file.name}`}
+                      disabled={loading}
+                    >
+                      {DOC_TYPES.map((d) => (
+                        <option key={d.value} value={d.value}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => removeAttachment(a.id)}
+                      disabled={loading}
+                      aria-label={`${strings.attachmentRemove}: ${a.file.name}`}
+                      style={{ padding: "0.3rem 0.7rem" }}
+                    >
+                      {strings.attachmentRemove}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="meta">{strings.attachmentEmptyHint}</span>
+            )}
+          </div>
+        </div>
+
         <div className="grid" style={{ marginTop: "1rem" }}>
           <label className="field">
             {strings.messageLabel}

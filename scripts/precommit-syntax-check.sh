@@ -10,7 +10,17 @@
 #   1. ``ast.parse`` failures -- mid-statement clips that break Python syntax
 #   2. Files ending in a bare-Name expression statement (e.g. 'r' alone) --
 #      parses fine but is almost always the leftover head of a truncated word
-#   3. Files ending in an attribute access or call whose tail looks suspicious
+#   3. Class/function bodies ending with annotation-only stmt at end-of-file
+#
+# Cross-platform Python discovery:
+#   - tries `py -3` (Windows Python launcher)
+#   - tries `python3` and `python` -- but probes each first to skip the
+#     Microsoft Store stub on Windows (which prints "Python was not found"
+#     when invoked, blocking commits without giving us a working interpreter)
+#   - probes common Windows install locations (C:\Python3xx\python.exe,
+#     %LOCALAPPDATA%\Programs\Python\Python3xx\python.exe)
+#   - if NO usable Python is found, prints a one-line warning and exits 0
+#     (commits should never be blocked just because Python isn't reachable)
 #
 # Install (one-time per clone):
 #   bash scripts/precommit-syntax-check.sh --install
@@ -37,10 +47,67 @@ HOOK_EOF
     exit 0
 fi
 
-PY=$(command -v python3 || command -v python || true)
+# ---- Find a working Python interpreter ----------------------------------
+#
+# A "working" interpreter is one whose `--version` prints something starting
+# with "Python " on stdout (the MS-Store stub prints "Python was not found..."
+# on stderr, exits non-zero, AND is missing the "Python X.Y.Z" magic line).
+probe_python() {
+    local cmd="$1"
+    shift  # remaining args are passed to the interpreter
+    # Run with all args plus --version. Capture stdout only; ignore stderr.
+    local out
+    out=$("$cmd" "$@" --version 2>/dev/null) || return 1
+    [[ "$out" =~ ^Python\ [0-9] ]]
+}
+
+PY=""
+PY_ARGS=()
+
+# 1. Windows Python launcher (preferred when present)
+if command -v py >/dev/null 2>&1 && probe_python py -3; then
+    PY="py"
+    PY_ARGS=("-3")
+fi
+
+# 2. python3 on PATH
+if [[ -z "$PY" ]] && command -v python3 >/dev/null 2>&1 && probe_python python3; then
+    PY="python3"
+fi
+
+# 3. python on PATH -- but specifically NOT the MS-Store stub
+if [[ -z "$PY" ]] && command -v python >/dev/null 2>&1 && probe_python python; then
+    PY="python"
+fi
+
+# 4. Windows-specific install locations
 if [[ -z "$PY" ]]; then
-    echo "error: no python on PATH; cannot run syntax check" >&2
-    exit 1
+    for candidate in \
+        "/c/Python314/python.exe" \
+        "/c/Python313/python.exe" \
+        "/c/Python312/python.exe" \
+        "/c/Python311/python.exe" \
+        "/c/Python310/python.exe" \
+        "${LOCALAPPDATA:-}/Programs/Python/Python314/python.exe" \
+        "${LOCALAPPDATA:-}/Programs/Python/Python313/python.exe" \
+        "${LOCALAPPDATA:-}/Programs/Python/Python312/python.exe"
+    do
+        [[ -z "$candidate" ]] && continue
+        if [[ -x "$candidate" ]] && probe_python "$candidate"; then
+            PY="$candidate"
+            break
+        fi
+    done
+fi
+
+# Fall back: warn (don't block) if we can't find Python at all.
+if [[ -z "$PY" ]]; then
+    echo "[pre-commit] WARN: no working Python interpreter found." >&2
+    echo "[pre-commit]       Skipping syntax check. To enable, ensure 'py -3'," >&2
+    echo "[pre-commit]       'python3', or 'python' resolves to a real Python." >&2
+    echo "[pre-commit]       (On Windows, disable the Microsoft Store alias under" >&2
+    echo "[pre-commit]        Settings -> Apps -> App execution aliases.)" >&2
+    exit 0
 fi
 
 ROOTS=(agent eval scripts deploy)
@@ -48,21 +115,18 @@ EXISTING=()
 for r in "${ROOTS[@]}"; do
     [[ -d "$r" ]] && EXISTING+=("$r")
 done
+[[ ${#EXISTING[@]} -eq 0 ]] && exit 0
 
-if [[ ${#EXISTING[@]} -eq 0 ]]; then
-    exit 0
-fi
+# Pass roots to Python via JSON env var to avoid heredoc quoting hazards.
+ROOTS_JSON=$(printf '%s\n' "${EXISTING[@]}" | "$PY" "${PY_ARGS[@]}" -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
 
-# Pass the roots as JSON to avoid heredoc-quoting hazards.
-ROOTS_JSON=$(printf '%s\n' "${EXISTING[@]}" | "$PY" -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
-
-ROOTS_JSON="$ROOTS_JSON" "$PY" - <<'PYTHON_EOF'
+ROOTS_JSON="$ROOTS_JSON" "$PY" "${PY_ARGS[@]}" - <<'PYTHON_EOF'
 """Two-stage check:
   1. ast.parse every .py -> catches obvious mid-statement clips.
   2. For files that parse, walk the AST tail looking for "suspicious endings":
      - module-level bare-Name expression as the last top-level stmt
-     - class body whose last stmt is an annotation-only AnnAssign that lives
-       on the very last source line of the file
+     - class/function body whose last stmt is an annotation-only AnnAssign
+       sitting on the very last line of the file
 """
 import ast
 import json
@@ -71,38 +135,22 @@ import sys
 from pathlib import Path
 
 roots = json.loads(os.environ["ROOTS_JSON"])
-
 SKIP_PARTS = {"__pycache__", ".venv", "node_modules", ".pytest_cache"}
 
-bad_parse = []     # (path, lineno, msg)
-suspicious = []    # (path, lineno, why)
+bad_parse = []
+suspicious = []
 
-
-def is_suspicious_tail(tree: ast.Module, source: str) -> tuple[int, str] | None:
+def is_suspicious_tail(tree, source):
     body = tree.body
     if not body:
         return None
     last = body[-1]
-
-    # 1. Bare-Name expression as the last top-level stmt.
-    #    e.g. file ends with just 'r' -- parses, but is almost certainly the
-    #    head of a truncated word.
     if isinstance(last, ast.Expr) and isinstance(last.value, ast.Name):
         return last.lineno, f"file ends with a bare-name expression: {last.value.id!r}"
-
-    # 2. Bare-Attribute or bare-Call as the very last stmt + ends near EOF
-    #    without a trailing newline or with a single short identifier.
-    #    Tightened so legit __all__-style modules don't false-positive.
     if isinstance(last, ast.Expr) and isinstance(last.value, (ast.Attribute, ast.Call)):
-        # only flag if the file contains nothing after this stmt
         last_line = source.rstrip().splitlines()[-1].strip()
         if last_line and not last_line.endswith((")", "]", "}", '"', "'")):
             return last.lineno, f"file ends with bare expr stmt that doesn't close cleanly: {last_line!r}"
-
-    # 3. Class/function body that ends with an annotation-only AnnAssign
-    #    AND that AnnAssign sits on the very last non-blank line of the file
-    #    (a real class body wouldn't normally end on an annotation with no
-    #    following methods/attrs at the very last line of the file).
     file_last_line = len(source.rstrip().splitlines())
     for node in ast.walk(tree):
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -110,14 +158,12 @@ def is_suspicious_tail(tree: ast.Module, source: str) -> tuple[int, str] | None:
                 continue
             tail = node.body[-1]
             if isinstance(tail, ast.AnnAssign) and tail.value is None:
-                # Only flag if this annotation is on the final line of the file.
                 if getattr(tail, "end_lineno", tail.lineno) == file_last_line:
                     return tail.lineno, (
                         f"{type(node).__name__} {node.name!r} body ends with an "
                         f"annotation-only stmt at end-of-file"
                     )
     return None
-
 
 for root in roots:
     for p in Path(root).rglob("*.py"):
