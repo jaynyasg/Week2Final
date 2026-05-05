@@ -1,0 +1,19 @@
+{
+  "case_id": "extraction-lipid-multi-abnormal-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_lipid_panel.pdf",
+    "document_reference_id": "DocumentReference/eval-lipid-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 5, "max": 7},
+      "abnormal_flags_min_count": 4
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

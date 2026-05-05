@@ -27,7 +27,7 @@ from agent.schemas.common import (
     ExtractionConfidence,
     ExtractionWarning,
 )
-from agent.schemas.envelope import ExtractionEnvelope
+from agent.schemas.envelope import CostBreakdown, ExtractionEnvelope
 from agent.schemas.intake_form import (
     Allergy,
     Demographics,
@@ -61,5 +61,6 @@ __all__ = [
     "FamilyHistoryEntry",
     "IntakeFormExtraction",
     # envelope
+    "CostBreakdown",
     "ExtractionEnvelope",
 ]

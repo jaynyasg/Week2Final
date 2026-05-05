@@ -1,5 +1,6 @@
 stages:
   - test
+  - eval
 
 variables:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
@@ -126,3 +127,50 @@ validate-sample-fixtures:
 #       allow_failure: true
 #   script:
 #     - docker build -f Dockerfile.agent -t agent-scaffold:ci .
+
+# ─────────────────────────────────────────────────────────────────────────────
+# W2 eval gate — boolean rubric pass-rates across the 50-case golden set.
+# Per W2 PRD §6: must fail PR if any rubric category drops by >5pp or below
+# the absolute floor (see eval/runners/score_run.py for thresholds).
+#
+# Requires OPENAI_API_KEY in the CI environment (set as a masked variable in
+# GitLab settings). Currently runs only on main + merge requests touching
+# eval-relevant paths to keep dev iteration cheap.
+# ─────────────────────────────────────────────────────────────────────────────
+eval-gate:
+  stage: eval
+  image: python:3.12
+  timeout: 30m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - agent/extractors/**
+        - agent/schemas/**
+        - agent/rag/**
+        - eval/**
+    - if: $CI_COMMIT_BRANCH == "main"
+  variables:
+    PIP_CACHE_DIR: "${CI_PROJECT_DIR}/.cache/pip"
+  cache:
+    key:
+      files:
+        - requirements.txt
+    paths:
+      - .cache/pip
+  before_script:
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+  script:
+    # Run the parametrized eval. Each case writes one record to
+    # eval/runners/.last_run.json. Test failures here mean the case itself
+    # failed the rubric, which is fine -- we still want score_run.py to
+    # aggregate ALL cases and apply the regression-budget gate.
+    - python -m pytest eval/runners/test_eval.py -v --tb=short || true
+    # The actual gate: aggregate across cases, compare to baseline, exit 1
+    # if any rubric category dropped >5pp or fell below the absolute floor.
+    - python eval/runners/score_run.py
+  artifacts:
+    when: always
+    paths:
+      - eval/runners/.last_run.json
+    expire_in: 30 days

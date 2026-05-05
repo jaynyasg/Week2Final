@@ -11,3 +11,6 @@ ruff>=0.8.0
 pypdfium2>=4.30.0
 reportlab>=4.2.0
 Pillow>=10.0.0
+# W2 RAG
+rank_bm25>=0.2.2
+cohere>=5.0.0

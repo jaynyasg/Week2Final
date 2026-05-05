@@ -54,14 +54,19 @@ The Week 1 RBAC matrix, OpenEMR token validation, and refusal-with-logging behav
 
 Demo persona: **primary care physician** prepping a follow-up visit (Week 1 PHYSICIAN role).
 
-Guideline corpus (initial seed, ~30–40 chunks):
-- USPSTF Grade A/B preventive care recommendations
-- ADA Standards of Care (lipids, glycemic targets)
-- JNC 8 hypertension management
-- ATP IV / 2018 AHA/ACC cholesterol guideline
-- USPSTF cancer screening (colorectal, lung, breast, cervical)
+Guideline corpus: **3 sources × ~10 chunks each (~30 chunks total)**, hand-curated. Chosen to align directly with the lab and intake fixtures we already built:
 
-Each chunk carries `{guideline_id, section, version, url, license_note}` so citations are auditable.
+| Source | License | Chunks | Why |
+|---|---|---|---|
+| USPSTF Grade A/B (preventive care, cancer screening) | Public domain (US gov work) | 10 | Most common primary-care demo flow |
+| 2018 AHA/ACC Cholesterol Guideline | Fair use for short snippets | 10 | Maps directly to the lipid panel fixture |
+| ADA Standards of Care 2024 (glycemic targets) | Fair use for short snippets | 10 | A1c demo flow |
+
+Storage: `eval/corpus/*.json`, one chunk per file. Each chunk carries `{chunk_id, guideline_id, version, section, url, license_note, text}` — citations are fully auditable.
+
+Seeded today (3 of ~30): `uspstf-colorectal-2021-screening.json`, `aha-acc-cholesterol-2018-statin-initiation.json`, `ada-standards-2024-glycemic-targets.json`. Remaining ~27 are filled out Wednesday.
+
+Stretch (PRD §1, deferred): ColQwen2 / multi-vector indexing. Not MVP.
 
 ---
 
@@ -176,7 +181,11 @@ Routing rules (encoded in supervisor prompt + state machine):
 - Else if the user’s question references a clinical concept and no evidence has been retrieved → `evidence_retriever`
 - Else → `answerer`
 
-Every transition writes a `HandoffLog` row: `{turn_id, step_id, from_node, to_node, decision_reason, inputs_hash, outputs_hash, latency_ms, tokens, cost_usd}`.
+Every transition writes a `HandoffLog` row: `{turn_id, step_id, from_node, to_node, decision_reason, inputs_digest, outputs_digest, latency_ms, tokens, cost_usd}`.
+
+**State shape: pointer-based.** `TurnState` (`agent/runtime/turn_state.py`) is a `TypedDict` carrying SHA-256 *digests* into a content-addressed store (`agent/runtime/cas.py`), not full payloads. Workers `cas.put(envelope)` and return the digest; the supervisor reasons over digests + small primitives. LangGraph reducers (`Annotated[list[str], operator.add]`) handle concurrent worker appends without races. Backend is in-memory for MVP — trivially swappable to SQLite / Render Postgres / S3 with no call-site changes.
+
+Why pointer state vs in-state envelopes: keeps state compact even on a 6-hop turn, makes serialization for `HandoffLog.inputs_digest` trivial (the digest *is* the hash), and decouples worker-output lifetime from supervisor decision lifetime.
 
 The supervisor is bounded: max 6 hops per turn. On overrun, return a graceful-degradation refusal.
 
@@ -240,9 +249,20 @@ Logging boundaries:
 
 ## 11. Deployment posture
 
-Current: Fly.io — OpenEMR + MariaDB + agent service over private `.internal` networking (Week 1 ADR).
+**Current (post-migration, 2026-05): Render** — 4 services in `virginia` region, deployed via `render.yaml` blueprint.
 
-Week 2 plan: keep Fly.io. Add `pgvector` either as a small Postgres on Fly or extend the existing DB. Migrating to Render is tracked as a Week 3 option; switching mid-sprint costs ~1–3 days and weakens the security posture documented in Week 1.
+| Service | Type | Public URL | Notes |
+|---|---|---|---|
+| `clinical-copilot` | Web Service | `https://clinical-copilot-4kwb.onrender.com` | OpenEMR + Apache + embedded Co-Pilot UI; single instance (disk-attached, enforced by Render) |
+| `clinical-copilot-db` | Private Service | none — `clinical-copilot-db:3306` internal | MariaDB 10.11; no public IP — `test_mysql_port_not_exposed` passes by construction |
+| `clinical-agent` | Web Service | `https://clinical-agent-vsn0.onrender.com` | FastAPI agent; honors `$PORT` |
+| `clinical-chat-ui` | Web Service | `https://clinical-chat-ui.onrender.com` | Standalone Vite/React + nginx |
+
+Internal wiring: OpenEMR's Apache reverse-proxies `/agent/*` to the agent service via `CLINICAL_AGENT_INTERNAL_URL` (hardcoded full URL because Render's `fromService.host` returns hostname without scheme). `MYSQL_HOST=clinical-copilot-db` resolves over Render's workspace-internal DNS.
+
+Migration runbook lives at `deploy/docs/render-migration.md`; the original Fly ADR + URLs are preserved at `deploy/docs/deployment.md` under "Legacy: Fly.io deployment (rollback target)" for the 72-hour grace period.
+
+For pgvector: deferred to Stage 2 work — small dimension table can sit in the existing MariaDB or a sidecar Postgres added via blueprint. No pgvector deps yet.
 
 ---
 
@@ -283,9 +303,11 @@ Week 2 plan: keep Fly.io. Add `pgvector` either as a small Postgres on Fly or ex
 
 ## 14. Open tradeoffs to revisit
 
-- **VLM choice:** committed to Qwen2-VL-7B via hosted API. Fallback to GPT-4o-mini vision is feature-flagged. Decision will be re-examined after Stage 1 if p95 latency exceeds 6s on 5+ eval cases.
-- **Vector store:** pgvector chosen for simplicity of co-locating with the existing Fly Postgres. If we later need filtered retrieval at scale, Qdrant becomes the candidate.
-- **Critic agent:** deferred. If the eval rubric `citation_present` flags >3 cases consistently, we revisit pulling the critic into core.
+- **VLM choice — REVERSED (2026-05-04):** OpenAI `gpt-4o-mini` is now **primary**, not the fallback. Proven end-to-end against both fixtures at $0.006-0.009/call with 100% schema-conformant output. Qwen2-VL-72B via Together AI remains the documented "open-source-friendly" alternative for whenever we want to demo a non-OpenAI path; behind a `VLM_PROVIDER=together` feature flag (not built yet, deferred to Friday/Saturday).
+- **Reranker — Cohere Rerank v3 primary, no-rerank fallback.** PRD-named, free tier (1000/month) covers dev. When `COHERE_API_KEY` is unset, retrieval gracefully falls back to fused BM25+dense order — degraded but functional. BGE local cross-encoder stays documented for future fully-self-hosted operation.
+- **Vector store — in-memory BM25 + cached dense embeddings for MVP.** pgvector deferred; at 30 chunks the in-memory path is faster and simpler. Will revisit if the corpus grows past ~500 chunks or if multi-instance retrieval is needed.
+- **Multi-vector indexing (ColQwen2) — stretch.** PRD §1 explicitly classifies as stretch; not MVP. Will revisit Friday only if eval `factually_consistent` flags retrieval recall as a blocker.
+- **Critic agent — deferred.** If the eval rubric `citation_present` flags >3 cases consistently, we revisit pulling the critic into core.
 
 ---
 
@@ -306,3 +328,40 @@ Week 2 plan: keep Fly.io. Add `pgvector` either as a small Postgres on Fly or ex
 ## 16. Questions deferred from defense
 
 None blocking. All eight clarification questions from the kickoff are resolved (see project log).
+
+---
+
+## 17. Pitfall mitigation tracker
+
+The W2 PRD §"Common Pitfalls and Watch-Outs" lists five failure modes that
+sink Week 2 submissions. Status of each:
+
+| PRD pitfall | Mitigation in this build | Status |
+|---|---|---|
+| Trying to support 5+ document types before 2 work reliably | Strict 2-doc-type scope: `lab_pdf` and `intake_form` only. Schemas locked, both proven against fixtures end-to-end on 2026-05-04. | ✓ |
+| Using a VLM answer directly without schema validation or source metadata | All VLM output flows through Pydantic with `extra="forbid"` + `_all_citations_match_document` cross-validators. Citations carry `bbox` (required for documents). `_clamp_bbox_coords_in_place` handles benign VLM precision artifacts; truly out-of-range outputs still raise `ExtractionError`. | ✓ |
+| Letting the supervisor become a black box | Pointer-based `TurnState` with `HandoffLog` rows on every transition. Each row carries `inputs_digest`, `outputs_digest`, `decision_reason` — fully replayable from the CAS. | ⧗ supervisor not wired yet (Thu) |
+| `llm-as-a-judge` without a clear rubric | 5 boolean rubric categories, no 1–10 scores. `eval/runners/score_run.py` aggregates per-category pass-rates and fails CI if any drops >5pp or below an absolute floor. | ✓ |
+| Logging raw doc text / patient identifiers / screenshots to SaaS observability | `ExtractionError.__str__` returns only a SHA-256 hash of `raw_output`, never the content. PHI scrubber on the global trace logger is the next step (Thursday). | ⧗ partial |
+
+**What's done as of 2026-05-04:** schemas locked, both extractors working
+end-to-end, `attach_and_extract` orchestrator with stubbed FHIR client,
+RAG skeleton (corpus loader + BM25 + dense + Cohere rerank with no-rerank
+fallback), 3 corpus chunks seeded, eval harness with 3 sample golden cases,
+GitLab CI eval-gate job that runs on `agent/extractors/**` `agent/schemas/**`
+`agent/rag/**` `eval/**` MR diffs and on every push to `main`.
+
+**Remaining pitfall work:**
+
+- **Supervisor + workers (LangGraph):** Thu work. State shape and
+  `HandoffLog` row schema already exist in `agent/runtime/turn_state.py`; the
+  graph itself is the missing wiring.
+- **Global PHI scrubber on traces:** Thu work. Per-call `ExtractionError`
+  is safe; the broader observability path (chat turn → trace JSON) needs
+  the same treatment. Plan: a regex+entity scrubber that runs on every
+  outgoing log line whose level >= INFO.
+
+**What this section is for:** when the PRD's pitfall list comes up at the
+Architecture Defense or in a code-review pass, this table is the explicit
+mapping from "stated risk" → "engineered mitigation" → "evidence." Update
+the status column as the remaining pieces land.

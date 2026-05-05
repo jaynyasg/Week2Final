@@ -3,6 +3,12 @@
 Required fields per W2 PRD §2:
     demographics fields, chief concern, current medications, allergies,
     family history, source citation.
+
+Per-subdoc citations are validated to be `source_type=intake_form` via a
+single shared `_IntakeFormSubdoc` parent class. Adding a new subdoc only
+requires inheriting from `_IntakeFormSubdoc` -- the validator runs
+automatically. (Previous version repeated the validator on every subdoc;
+that pattern is bug-prone when adding a sixth subdoc later.)
 """
 
 from __future__ import annotations
@@ -24,8 +30,8 @@ from agent.schemas.common import (
 class Sex(str, Enum):
     """Administrative sex as recorded on the intake form.
 
-    Distinct from gender identity, which would be a separate field. Eval
-    cases include forms where sex is missing — UNKNOWN must be possible.
+    Distinct from gender identity (which would be a separate field).
+    Eval cases include forms where sex is missing -- UNKNOWN must be possible.
     """
 
     FEMALE = "female"
@@ -52,7 +58,36 @@ class FamilyRelation(str, Enum):
     OTHER = "other"
 
 
-class Demographics(StrictModel):
+class _IntakeFormSubdoc(StrictModel):
+    """Shared base for any intake-form sub-document.
+
+    Subclasses MUST declare a `citation: SourceCitation` field; the
+    validator below enforces that the citation's `source_type` is
+    `INTAKE_FORM`. Subclasses that omit `citation` get an AttributeError
+    at validation time, which is the desired loud-failure behaviour.
+
+    Field-ordering note: this class declares no fields, so subclass
+    field order is unchanged. `citation` stays where the subclass puts
+    it (typically last).
+    """
+
+    @model_validator(mode="after")
+    def _citation_is_intake(self) -> "_IntakeFormSubdoc":
+        citation = getattr(self, "citation", None)
+        if citation is None:
+            raise ValueError(
+                f"{type(self).__name__} subclasses _IntakeFormSubdoc and must "
+                f"declare a `citation: SourceCitation` field"
+            )
+        if citation.source_type is not SourceType.INTAKE_FORM:
+            raise ValueError(
+                f"{type(self).__name__}.citation.source_type must be intake_form "
+                f"(got {citation.source_type.value})"
+            )
+        return self
+
+
+class Demographics(_IntakeFormSubdoc):
     """Demographic fields as printed on the intake form."""
 
     first_name: str | None = None
@@ -66,17 +101,8 @@ class Demographics(StrictModel):
     postal_code: str | None = None
     citation: SourceCitation
 
-    @model_validator(mode="after")
-    def _citation_is_intake(self) -> "Demographics":
-        if self.citation.source_type is not SourceType.INTAKE_FORM:
-            raise ValueError(
-                "Demographics.citation.source_type must be intake_form "
-                f"(got {self.citation.source_type.value})"
-            )
-        return self
 
-
-class Medication(StrictModel):
+class Medication(_IntakeFormSubdoc):
     """A current medication as listed by the patient on intake."""
 
     name: str = Field(..., min_length=1)
@@ -93,17 +119,8 @@ class Medication(StrictModel):
     confidence: ExtractionConfidence = ExtractionConfidence.MEDIUM
     citation: SourceCitation
 
-    @model_validator(mode="after")
-    def _citation_is_intake(self) -> "Medication":
-        if self.citation.source_type is not SourceType.INTAKE_FORM:
-            raise ValueError(
-                "Medication.citation.source_type must be intake_form "
-                f"(got {self.citation.source_type.value})"
-            )
-        return self
 
-
-class Allergy(StrictModel):
+class Allergy(_IntakeFormSubdoc):
     """An allergy entry from the intake form.
 
     A patient marking 'NKDA' (no known drug allergies) is represented as a
@@ -119,21 +136,12 @@ class Allergy(StrictModel):
     severity: AllergyReactionSeverity = AllergyReactionSeverity.UNKNOWN
     citation: SourceCitation
 
-    @model_validator(mode="after")
-    def _citation_is_intake(self) -> "Allergy":
-        if self.citation.source_type is not SourceType.INTAKE_FORM:
-            raise ValueError(
-                "Allergy.citation.source_type must be intake_form "
-                f"(got {self.citation.source_type.value})"
-            )
-        return self
 
-
-class FamilyHistoryEntry(StrictModel):
+class FamilyHistoryEntry(_IntakeFormSubdoc):
     """A family-history line item.
 
-    `condition` is captured verbatim; downstream code can normalise to ICD-10
-    if needed without losing the original wording.
+    `condition` is captured verbatim; downstream code can normalise to
+    ICD-10 if needed without losing the original wording.
     """
 
     relation: FamilyRelation
@@ -142,17 +150,8 @@ class FamilyHistoryEntry(StrictModel):
     deceased: bool | None = None
     citation: SourceCitation
 
-    @model_validator(mode="after")
-    def _citation_is_intake(self) -> "FamilyHistoryEntry":
-        if self.citation.source_type is not SourceType.INTAKE_FORM:
-            raise ValueError(
-                "FamilyHistoryEntry.citation.source_type must be intake_form "
-                f"(got {self.citation.source_type.value})"
-            )
-        return self
 
-
-class ChiefConcern(StrictModel):
+class ChiefConcern(_IntakeFormSubdoc):
     """The patient's stated reason for the visit."""
 
     text: str = Field(..., min_length=1)
@@ -161,15 +160,6 @@ class ChiefConcern(StrictModel):
         description="Patient-stated onset, e.g. '3 days ago'.",
     )
     citation: SourceCitation
-
-    @model_validator(mode="after")
-    def _citation_is_intake(self) -> "ChiefConcern":
-        if self.citation.source_type is not SourceType.INTAKE_FORM:
-            raise ValueError(
-                "ChiefConcern.citation.source_type must be intake_form "
-                f"(got {self.citation.source_type.value})"
-            )
-        return self
 
 
 class IntakeFormExtraction(StrictModel):
