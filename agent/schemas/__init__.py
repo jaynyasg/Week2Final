@@ -1,7 +1,7 @@
 """Locked extraction schemas for Week 2 multimodal ingestion.
 
 Every model in this package is strict (`extra="forbid"`). Any field not declared
-here will cause a validation error at parse time. This is intentional — we want
+here will cause a validation error at parse time. This is intentional - we want
 VLM hallucinations to surface as schema errors, not silently flow downstream.
 
 Public surface:

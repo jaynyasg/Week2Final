@@ -10,16 +10,17 @@ also stashes the envelope in the CAS so the supervisor can carry just the
 digest in TurnState.
 
 FHIR client is dependency-injected for testability:
-  - In tests: pass a `_StubFhirClient` that just records calls
-  - In Stage 2: real OpenEMR FHIR client implementing the same Protocol
-
-The real FHIR client lands tomorrow. Tonight's skeleton uses the stub so
-the orchestrator is testable end-to-end without OpenEMR API credentials.
+  - In tests: pass a ``_StubFhirClient`` that just records calls
+  - In production: ``OpenEmrFhirWriter`` (agent/tools/openemr_fhir_writer.py)
+    is built by ``default_fhir_client()`` when OPENEMR_FHIR_CLIENT_ID is set
+    in the environment; missing env vars fall back to the stub with a
+    warning log.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -126,6 +127,40 @@ class _StubFhirClient:
         return qr_id
 
 
+def default_fhir_client() -> FhirClientProtocol:
+    """Return the production FHIR client, or a stub if env vars are missing.
+
+    Used by ``attach_and_extract`` when no client is explicitly passed in.
+    Tests SHOULD pass an explicit ``_StubFhirClient`` (or any object that
+    matches ``FhirClientProtocol``) rather than relying on this fallback so
+    they don't accidentally hit OpenEMR.
+
+    Resolution order:
+      1. If ``OPENEMR_FHIR_CLIENT_ID`` is present in env (and the rest of
+         the OPENEMR_* config is set) -> ``OpenEmrFhirWriter.from_env()``.
+      2. Otherwise -> ``_StubFhirClient`` and log a single WARNING line so
+         a forgotten config step is loud in production logs.
+    """
+    if not (os.environ.get("OPENEMR_FHIR_CLIENT_ID") or "").strip():
+        _LOG.warning(
+            "attach_and_extract using _StubFhirClient: "
+            "OPENEMR_FHIR_CLIENT_ID is not set"
+        )
+        return _StubFhirClient()
+    # Lazy import to keep module import cheap when OpenEMR isn't configured.
+    from agent.tools.openemr_fhir_writer import (
+        OpenEMRNotConfigured,
+        OpenEmrFhirWriter,
+    )
+    try:
+        return OpenEmrFhirWriter.from_env()
+    except OpenEMRNotConfigured as exc:
+        _LOG.warning(
+            "attach_and_extract falling back to _StubFhirClient: %s", exc,
+        )
+        return _StubFhirClient()
+
+
 # ---------------------------------------------------------------------------
 # FHIR write helpers (lab Observations + intake QuestionnaireResponse)
 # ---------------------------------------------------------------------------
@@ -229,14 +264,16 @@ def attach_and_extract(
       5. Build ExtractionEnvelope with cost data from VlmCallStats.
       6. Store in CAS, return (envelope, digest).
 
-    The fhir_client is dependency-injected. If None, a _StubFhirClient is
-    used; production callers MUST pass a real client.
+    The fhir_client is dependency-injected. If None, ``default_fhir_client()``
+    chooses between the real ``OpenEmrFhirWriter`` (when env vars are set)
+    and ``_StubFhirClient`` (with a warning log). Tests should pass an
+    explicit client to avoid env coupling.
     """
     file_path = Path(file_path)
     if not file_path.is_file():
         raise FileNotFoundError(f"Document not found: {file_path}")
 
-    fhir_client = fhir_client or _StubFhirClient()
+    fhir_client = fhir_client or default_fhir_client()
     cas = cas or default_store()
 
     file_bytes = file_path.read_bytes()

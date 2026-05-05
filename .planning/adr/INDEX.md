@@ -15,7 +15,7 @@ W2_ARCHITECTURE.md, and concrete code locations where applicable.
 | [003](ADR-003-state-cas-pointer.md) | TurnState carries content-addressed pointers, not full payloads | Accepted | LangGraph state shape for compactness + free handoff hashing |
 | [004](ADR-004-cohere-reranker.md) | Cohere Rerank v3 primary, no-rerank fallback | Accepted | RAG pipeline reranker choice |
 | [005](ADR-005-eval-rubric-and-budget.md) | Boolean rubrics + 5pp regression budget for the eval gate | Accepted | The PRD-mandated hard gate |
-| [006](ADR-006-fhir-write-path.md) | OpenEMR FHIR write path for derived facts | Proposed | Wednesday MVP work |
+| [006](ADR-006-fhir-write-path.md) | OpenEMR FHIR write path for derived facts | Accepted | Wednesday MVP work |
 | [007](ADR-007-langgraph-supervisor-design.md) | LangGraph supervisor + 2 workers design | Proposed | Thursday Early Submission gate |
 
 ## Reading order
