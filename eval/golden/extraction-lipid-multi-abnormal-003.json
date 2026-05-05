@@ -1,0 +1,19 @@
+{
+  "case_id": "extraction-lipid-multi-abnormal-003",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_lipid_panel.pdf",
+    "document_reference_id": "DocumentReference/eval-lipid-003"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "abnormal_flags_min_count": 5,
+      "lab_facility_contains": "Sunrise"
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

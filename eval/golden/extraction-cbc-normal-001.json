@@ -1,0 +1,19 @@
+{
+  "case_id": "extraction-cbc-normal-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_cbc_normal.pdf",
+    "document_reference_id": "DocumentReference/eval-cbc-normal-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 8, "max": 11},
+      "lab_facility_contains": "Sunrise"
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

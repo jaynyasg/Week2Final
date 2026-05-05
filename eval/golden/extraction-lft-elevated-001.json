@@ -1,0 +1,22 @@
+{
+  "case_id": "extraction-lft-elevated-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_lft_elevated.pdf",
+    "document_reference_id": "DocumentReference/eval-lft-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 7, "max": 9},
+      "abnormal_flags": [
+        {"test_match": "ast", "flag": "high"},
+        {"test_match": "alt", "flag": "high"}
+      ]
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "case_id": "extraction-hba1c-diabetic-002",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_hba1c_diabetic.pdf",
+    "document_reference_id": "DocumentReference/eval-hba1c-002"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "abnormal_flags_min_count": 1,
+      "lab_facility_contains": "Westside"
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

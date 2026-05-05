@@ -1,0 +1,22 @@
+{
+  "case_id": "extraction-tsh-hypothyroid-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_tsh_hypothyroid.pdf",
+    "document_reference_id": "DocumentReference/eval-tsh-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 3, "max": 5},
+      "abnormal_flags": [
+        {"test_match": "tsh", "flag": "high"},
+        {"test_match": "free t4", "flag": "low"}
+      ]
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

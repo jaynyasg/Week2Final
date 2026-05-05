@@ -1,0 +1,20 @@
+{
+  "case_id": "extraction-intake-geriatric-001",
+  "category": "extraction-intake",
+  "input": {
+    "kind": "intake_form",
+    "fixture": "agent/tests/fixtures/sample_intake_geriatric_polypharm.pdf",
+    "document_reference_id": "DocumentReference/eval-intake-geriatric-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "demographics_first_name_contains": "Howard",
+      "medications_count": {"min": 7, "max": 9},
+      "allergies_count": {"min": 2, "max": 2}
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

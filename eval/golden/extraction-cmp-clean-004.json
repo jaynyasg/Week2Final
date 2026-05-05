@@ -1,0 +1,21 @@
+{
+  "case_id": "extraction-cmp-clean-004",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_basic_metabolic.pdf",
+    "document_reference_id": "DocumentReference/eval-cmp-004"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 9, "max": 11},
+      "abnormal_flags": [
+        {"test_match": "potassium", "flag": "low"}
+      ]
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

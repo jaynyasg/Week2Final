@@ -1,0 +1,20 @@
+{
+  "case_id": "extraction-intake-minimal-001",
+  "category": "extraction-intake",
+  "input": {
+    "kind": "intake_form",
+    "fixture": "agent/tests/fixtures/sample_intake_minimal_nkda.pdf",
+    "document_reference_id": "DocumentReference/eval-intake-minimal-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "demographics_first_name_contains": "Daniel",
+      "medications_count": {"min": 0, "max": 0},
+      "allergies_count": {"min": 0, "max": 0}
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

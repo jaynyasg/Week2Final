@@ -1,0 +1,22 @@
+{
+  "case_id": "extraction-cbc-anemia-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_cbc_anemia.pdf",
+    "document_reference_id": "DocumentReference/eval-cbc-anemia-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 9, "max": 11},
+      "abnormal_flags": [
+        {"test_match": "hemoglobin", "flag": "low"},
+        {"test_match": "mcv", "flag": "low"}
+      ]
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

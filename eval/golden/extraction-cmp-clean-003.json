@@ -1,0 +1,19 @@
+{
+  "case_id": "extraction-cmp-clean-003",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_basic_metabolic.pdf",
+    "document_reference_id": "DocumentReference/eval-cmp-003"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "abnormal_flags_min_count": 2,
+      "lab_facility_contains": "Sunrise"
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

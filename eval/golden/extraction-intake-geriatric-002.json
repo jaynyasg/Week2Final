@@ -1,0 +1,19 @@
+{
+  "case_id": "extraction-intake-geriatric-002",
+  "category": "extraction-intake",
+  "input": {
+    "kind": "intake_form",
+    "fixture": "agent/tests/fixtures/sample_intake_geriatric_polypharm.pdf",
+    "document_reference_id": "DocumentReference/eval-intake-geriatric-002"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "medications_must_include": ["lisinopril", "atorvastatin", "metformin"],
+      "family_history_includes_relation": "grandparent_maternal"
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}
