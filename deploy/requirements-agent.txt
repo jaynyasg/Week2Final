@@ -6,7 +6,7 @@
 # image-build time, and the deploy CI tests catch breakage before promotion.
 
 # ── Web layer ────────────────────────────────────────────────────────────
-httpx>=0.27.0
+httpx>=0.28.1
 fastapi>=0.115.0
 slowapi>=0.1.9
 uvicorn[standard]>=0.30.0
