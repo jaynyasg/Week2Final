@@ -33,4 +33,4 @@ cohere>=5.0.0
 
 # ── LLMs ─────────────────────────────────────────────────────────────────
 # openai SDK is used for both VLM extraction and the answerer's chat call.
-openai>=1.40.0
+openai>=2.34.0
