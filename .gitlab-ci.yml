@@ -144,10 +144,17 @@ eval-gate:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       changes:
+        # Anything that can affect extraction quality, retrieval recall, the
+        # supervisor's routing, or the writer/persistence contract triggers
+        # the gate. Adjust as the architecture evolves.
         - agent/extractors/**
         - agent/schemas/**
         - agent/rag/**
+        - agent/runtime/**
+        - agent/tools/**
         - eval/**
+        - scripts/**
+        - requirements.txt
     - if: $CI_COMMIT_BRANCH == "main"
   variables:
     PIP_CACHE_DIR: "${CI_PROJECT_DIR}/.cache/pip"
@@ -169,6 +176,47 @@ eval-gate:
     # The actual gate: aggregate across cases, compare to baseline, exit 1
     # if any rubric category dropped >5pp or fell below the absolute floor.
     - python eval/runners/score_run.py
+  artifacts:
+    when: always
+    paths:
+      - eval/runners/.last_run.json
+    expire_in: 30 days
+
+# ─────────────────────────────────────────────────────────────────────────────
+# W2 poison-canary — verifies the eval-gate would actually trip on a
+# deliberate regression. Meta-protection: if someone weakens the gate
+# (raises a floor, removes a category), this canary stops failing and the
+# build still passes — which means the canary itself is the alarm.
+#
+# Runs the deliberate-fail rubric in eval/poison/ through the full
+# pytest -> .last_run.json -> score_run.py pipeline and asserts score_run
+# exits non-zero. Same OPENAI_API_KEY as eval-gate; gated on it being set.
+# ─────────────────────────────────────────────────────────────────────────────
+poison-canary:
+  stage: eval
+  image: python:3.12
+  timeout: 10m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - eval/runners/score_run.py
+        - eval/poison/**
+        - scripts/run_poison_eval_case.py
+        - agent/tests/unit/test_score_run_gate.py
+    - if: $CI_COMMIT_BRANCH == "main"
+  variables:
+    PIP_CACHE_DIR: "${CI_PROJECT_DIR}/.cache/pip"
+  cache:
+    key:
+      files:
+        - requirements.txt
+    paths:
+      - .cache/pip
+  before_script:
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+  script:
+    - python scripts/run_poison_eval_case.py
   artifacts:
     when: always
     paths:
