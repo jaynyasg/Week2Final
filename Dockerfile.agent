@@ -26,6 +26,13 @@ COPY agent /app/agent
 # Synthea-style CSV cohort for AGENT_LLM_CSV_TOOLS (same paths as local pytest).
 COPY fixtures/sample-patients /app/fixtures/sample-patients
 
+# RAG corpus + embeddings cache. Required at runtime by agent/rag/corpus.py
+# (paths resolve to ${REPO_ROOT}/eval/corpus, which under the container's
+# WORKDIR=/app is /app/eval/corpus). Without this, the W2 supervisor's
+# evidence_retriever node returns an empty BM25 index and the answerer 500s
+# when the route dispatches to the graph path. Option B fix, 2026-05-05.
+COPY eval/corpus /app/eval/corpus
+
 RUN useradd --create-home --system --uid 10001 appuser \
     && chown -R appuser:appuser /app
 USER appuser
