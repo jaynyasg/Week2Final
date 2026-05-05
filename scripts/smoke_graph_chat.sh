@@ -2,8 +2,8 @@
 # Smoke-test the /agent/chat endpoint with an attachment (Option B path).
 #
 # Usage:
-#   bash scripts/smoke_graph_chat.sh                  # uses defaults
-#   bash scripts/smoke_graph_chat.sh --no-attach      # baseline (Week-1 RGV path)
+#   bash scripts/smoke_graph_chat.sh                  # default: attach lab PDF
+#   bash scripts/smoke_graph_chat.sh --no-attach      # baseline (Week-1 RGV)
 #   AGENT_BASE_URL=https://... bash scripts/smoke_graph_chat.sh
 #
 # Defaults:
@@ -12,17 +12,13 @@
 #   QUESTION="Are any of these results abnormal?"
 #   PATIENT=demo-patient
 #   DOC_TYPE=lab_pdf
+#   ROLE=PHYSICIAN
 #
 # Exit codes:
-#   0   HTTP 200 and response body is JSON with assistant_message
-#   2   missing prerequisites (curl, python, fixture)
-#   3   HTTP non-2xx
+#   0   HTTP 200 + valid JSON with assistant_message
+#   2   missing prerequisites (curl, working Python, fixture)
+#   3   HTTP non-200
 #   4   response not JSON or missing assistant_message
-#
-# Honest framing for the demo: this hits the *deployed* agent's HTTP
-# endpoint -- nothing runs locally except the curl. If the deployed
-# build is missing langgraph or AGENT_MAX_BODY_BYTES isn't bumped to
-# 10 MB on Render, this script is the canary that surfaces it.
 
 set -uo pipefail
 
@@ -34,26 +30,68 @@ DOC_TYPE="${DOC_TYPE:-lab_pdf}"
 ROLE="${ROLE:-PHYSICIAN}"
 
 ATTACH=1
-if [[ "${1:-}" == "--no-attach" ]]; then
-    ATTACH=0
+[[ "${1:-}" == "--no-attach" ]] && ATTACH=0
+
+# ── Probe a candidate to confirm it's a real Python (not the MS-Store stub).
+# The stub prints "Python was not found..." on stderr and exits non-zero AND
+# does not emit "Python X.Y" on stdout. Real Python emits "Python X.Y.Z" to
+# stdout for --version on Python 3.4+.
+probe_python() {
+    local cmd="$1"
+    shift
+    local out
+    out=$("$cmd" "$@" --version 2>/dev/null) || return 1
+    [[ "$out" =~ ^Python\ [0-9] ]]
+}
+
+PY=""
+PY_ARGS=()
+
+if command -v py >/dev/null 2>&1 && probe_python py -3; then
+    PY="py"
+    PY_ARGS=("-3")
+fi
+if [[ -z "$PY" ]] && command -v python3 >/dev/null 2>&1 && probe_python python3; then
+    PY="python3"
+fi
+if [[ -z "$PY" ]] && command -v python >/dev/null 2>&1 && probe_python python; then
+    PY="python"
+fi
+if [[ -z "$PY" ]]; then
+    for candidate in \
+        "/c/Python314/python.exe" \
+        "/c/Python313/python.exe" \
+        "/c/Python312/python.exe" \
+        "/c/Python311/python.exe" \
+        "/c/Python310/python.exe" \
+        "${LOCALAPPDATA:-}/Programs/Python/Python314/python.exe" \
+        "${LOCALAPPDATA:-}/Programs/Python/Python313/python.exe" \
+        "${LOCALAPPDATA:-}/Programs/Python/Python312/python.exe"
+    do
+        [[ -z "$candidate" ]] && continue
+        if [[ -x "$candidate" ]] && probe_python "$candidate"; then
+            PY="$candidate"
+            break
+        fi
+    done
 fi
 
-# ── prereq checks ────────────────────────────────────────────────────────
-for bin in curl python3; do
-    if ! command -v "$bin" >/dev/null 2>&1; then
-        # python3 may be 'python' on Windows -- try fallback
-        if [[ "$bin" == "python3" ]] && command -v python >/dev/null 2>&1; then
-            continue
-        fi
-        echo "smoke: missing required binary: $bin" >&2
-        exit 2
-    fi
-done
+if [[ -z "$PY" ]]; then
+    echo "smoke: ERROR -- no working Python interpreter found." >&2
+    echo "       Tried: py -3, python3, python, C:\\Python3xx\\python.exe." >&2
+    echo "       The Microsoft Store python stub doesn't count -- install real" >&2
+    echo "       Python or disable the Store alias under Settings -> Apps ->" >&2
+    echo "       App execution aliases." >&2
+    exit 2
+fi
 
-PY=$(command -v python3 || command -v python)
+if ! command -v curl >/dev/null 2>&1; then
+    echo "smoke: ERROR -- 'curl' is required and not on PATH." >&2
+    exit 2
+fi
 
 if [[ "$ATTACH" == "1" ]] && [[ ! -f "$FIXTURE" ]]; then
-    echo "smoke: fixture not found: $FIXTURE" >&2
+    echo "smoke: ERROR -- fixture not found: $FIXTURE" >&2
     echo "       run from the repo root, or set FIXTURE=<path>" >&2
     exit 2
 fi
@@ -61,12 +99,12 @@ fi
 ENDPOINT="${AGENT_BASE_URL%/}/agent/chat"
 echo "smoke: POST $ENDPOINT  (attach=$ATTACH, doc_type=$DOC_TYPE)"
 echo "smoke: question: $QUESTION"
+echo "smoke: python: $PY ${PY_ARGS[*]}"
 echo
 
-# ── build request body ───────────────────────────────────────────────────
+# ── build request body via Python (handles base64 + JSON cleanly) ────────
 if [[ "$ATTACH" == "1" ]]; then
-    # Use Python to base64-encode the PDF and emit a clean JSON payload.
-    BODY=$("$PY" - "$FIXTURE" "$PATIENT" "$QUESTION" "$DOC_TYPE" <<'PY'
+    BODY=$("$PY" "${PY_ARGS[@]}" - "$FIXTURE" "$PATIENT" "$QUESTION" "$DOC_TYPE" <<'PY'
 import base64, json, os, sys
 fixture, patient, question, doc_type = sys.argv[1:5]
 with open(fixture, "rb") as f:
@@ -84,24 +122,33 @@ print(json.dumps({
 PY
 )
 else
-    BODY=$("$PY" -c "
+    BODY=$("$PY" "${PY_ARGS[@]}" - "$PATIENT" "$QUESTION" <<'PY'
 import json, sys
+patient, question = sys.argv[1:3]
 print(json.dumps({
-    'patient_id': '$PATIENT',
-    'user_message': '$QUESTION',
-    'messages': [],
+    "patient_id": patient,
+    "user_message": question,
+    "messages": [],
 }))
-")
+PY
+)
 fi
 
-# ── post + capture both status code and body ─────────────────────────────
+# Sanity check: if Python silently produced an empty BODY despite our probe,
+# bail before hitting the network with `{}`.
+if [[ -z "$BODY" ]]; then
+    echo "smoke: ERROR -- empty request body (Python heredoc emitted nothing)." >&2
+    echo "       This usually means the Python interpreter at '$PY' is a stub" >&2
+    echo "       that the probe didn't catch. Try: $PY --version" >&2
+    exit 2
+fi
+
+# ── POST + capture status code and body separately ───────────────────────
 RESP_FILE=$(mktemp -t smoke-graph-XXXXXX.json)
 trap 'rm -f "$RESP_FILE"' EXIT
 
-# -w prints the status code on its own line after the body. -o writes
-# body to RESP_FILE so we don't blow up the terminal with a 200KB blob.
 HTTP_CODE=$(
-    echo "$BODY" | curl -sS -X POST "$ENDPOINT" \
+    printf '%s' "$BODY" | curl -sS -X POST "$ENDPOINT" \
         -H "Content-Type: application/json" \
         -H "X-Agent-Demo-Role: $ROLE" \
         -H "X-Clinical-Session-Id: smoke-$(date +%s)" \
@@ -117,23 +164,25 @@ if [[ "$HTTP_CODE" != "200" ]]; then
     echo "--- response body (truncated to 800 chars) ---" >&2
     head -c 800 "$RESP_FILE" >&2
     echo >&2
-    echo "smoke: FAIL — non-200 status. If 413, AGENT_MAX_BODY_BYTES needs to be" >&2
-    echo "       bumped to 10485760 on the agent service env. If 401, the agent" >&2
-    echo "       lacks AGENT_DEMO_BYPASS=1 (or you're not sending X-Agent-Demo-Role)." >&2
-    echo "       If 500, check Render logs — likely missing W2 deps in the image" >&2
-    echo "       (langgraph / pypdfium2 / cohere / rank-bm25)." >&2
+    echo "smoke: FAIL — non-200 status." >&2
+    echo "  413  -> AGENT_MAX_BODY_BYTES needs to be 10485760 on the agent env" >&2
+    echo "  401  -> AGENT_DEMO_BYPASS=1 not set, or X-Agent-Demo-Role not honored" >&2
+    echo "  422  -> body validation failed; inspect the JSON 'detail' above" >&2
+    echo "  500  -> Render logs; usually missing W2 deps (langgraph / pypdfium2 /" >&2
+    echo "          rank-bm25 / cohere) -- check the build log on the deploy" >&2
     exit 3
 fi
 
 # ── pretty-print the salient fields ──────────────────────────────────────
-"$PY" - <<PY
+"$PY" "${PY_ARGS[@]}" - "$RESP_FILE" <<'PY'
 import json, sys
-with open("$RESP_FILE") as f:
+with open(sys.argv[1]) as f:
     data = json.load(f)
-required = {"assistant_message", "messages", "extraction_summaries", "evidence_citations", "extraction_cost_usd"}
+required = {"assistant_message", "messages", "extraction_summaries",
+            "evidence_citations", "extraction_cost_usd"}
 missing = required - set(data)
 if missing:
-    print(f"smoke: FAIL — response missing fields: {sorted(missing)}", file=sys.stderr)
+    print(f"smoke: FAIL -- response missing fields: {sorted(missing)}", file=sys.stderr)
     sys.exit(4)
 
 print("=" * 60)
@@ -142,22 +191,25 @@ print("=" * 60)
 print(data["assistant_message"])
 print()
 print("=" * 60)
-print(f"EXTRACTION SUMMARIES  ({len(data['extraction_summaries'])})  —  cost \${data['extraction_cost_usd']}")
+print(f"EXTRACTION SUMMARIES ({len(data['extraction_summaries'])})  -- cost ${data['extraction_cost_usd']}")
 print("=" * 60)
 for s in data["extraction_summaries"]:
     if s["doc_type"] == "lab_pdf":
         head = f"{s['n_results']} results ({s['n_abnormal']} abnormal)"
     else:
-        head = f"{s['n_medications']} meds, {s['n_allergies']} allergies, {s['n_family_history']} family-hx"
-    print(f"  - {s['doc_type']}  {s['document_reference_id']}  —  {head}  —  \${s['cost_usd']}, {s['latency_ms']} ms")
+        head = (f"{s['n_medications']} meds, "
+                f"{s['n_allergies']} allergies, "
+                f"{s['n_family_history']} family-hx")
+    print(f"  - {s['doc_type']}  {s['document_reference_id']}  -- {head}  -- "
+          f"${s['cost_usd']}, {s['latency_ms']} ms")
 if not data["extraction_summaries"]:
-    print("  (none — Week-1 RGV path)")
+    print("  (none -- Week-1 RGV path)")
 print()
 print("=" * 60)
-print(f"EVIDENCE CITATIONS  ({len(data['evidence_citations'])})")
+print(f"EVIDENCE CITATIONS ({len(data['evidence_citations'])})")
 print("=" * 60)
 for c in data["evidence_citations"]:
-    print(f"  - [{c['chunk_id']}]  {c['section']}  —  {c['url']}")
+    print(f"  - [{c['chunk_id']}]  {c['section']}  -- {c['url']}")
 if not data["evidence_citations"]:
     print("  (none)")
 print()
