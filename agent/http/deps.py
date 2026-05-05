@@ -26,7 +26,7 @@ from agent.observability.taxonomy import (
     OPENEMR_AUTH_FAILURE,
     OPENEMR_MISCONFIGURATION,
 )
-from agent.services.chat_turn import run_scaffold_chat_turn
+from agent.services.chat_turn import run_graph_chat_turn, run_scaffold_chat_turn
 
 _LOG = logging.getLogger(__name__)
 
@@ -275,3 +275,16 @@ async def resolve_agent_role(
                 "request_id": cid,
             },
         ) from exc
+
+
+def get_graph_chat_turn_runner():
+    """
+    Callable that runs one chat turn through the W2 LangGraph supervisor
+    pipeline. Used when the request carries one or more attachments.
+
+    Returns ``run_graph_chat_turn``; integration tests override this dependency
+    to return a stub callable that produces a deterministic ``GraphTurnResult``
+    without actually invoking ``langgraph``, the VLM extractor, or OpenAI.
+    See ``agent/tests/integration/test_chat_route_with_attachments.py``.
+    """
+    return run_graph_chat_turn
