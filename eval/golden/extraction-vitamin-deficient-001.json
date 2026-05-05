@@ -1,0 +1,20 @@
+{
+  "case_id": "extraction-vitamin-deficient-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_vitamin_panel_deficient.pdf",
+    "document_reference_id": "DocumentReference/eval-vit-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 4, "max": 6},
+      "abnormal_flags": [
+        {"test_match": "vitamin d", "flag": "low"},
+        {"test_match": "b12", "flag": "low"}
+      ]
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "case_id": "extraction-intake-geriatric-004",
+  "category": "extraction-intake",
+  "input": {
+    "kind": "intake_form",
+    "fixture": "agent/tests/fixtures/sample_intake_geriatric_polypharm.pdf",
+    "document_reference_id": "DocumentReference/eval-intake-geriatric-004"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "medications_must_include": ["donepezil", "vitamin d3"],
+      "allergies_count": {"min": 2, "max": 2}
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

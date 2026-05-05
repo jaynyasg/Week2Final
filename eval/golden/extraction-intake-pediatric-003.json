@@ -1,0 +1,17 @@
+{
+  "case_id": "extraction-intake-pediatric-003",
+  "category": "extraction-intake",
+  "input": {
+    "kind": "intake_form",
+    "fixture": "agent/tests/fixtures/sample_intake_pediatric.pdf",
+    "document_reference_id": "DocumentReference/eval-intake-pediatric-003"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "family_history_includes_relation": "father",
+      "demographics_first_name_contains": "Maya"
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

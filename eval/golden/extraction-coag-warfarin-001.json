@@ -1,0 +1,17 @@
+{
+  "case_id": "extraction-coag-warfarin-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_coagulation_warfarin.pdf",
+    "document_reference_id": "DocumentReference/eval-coag-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 3, "max": 5},
+      "abnormal_flags": [{"test_match": "prothrombin", "flag": "high"}]
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

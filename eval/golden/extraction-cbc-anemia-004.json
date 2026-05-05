@@ -1,0 +1,16 @@
+{
+  "case_id": "extraction-cbc-anemia-004",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_cbc_anemia.pdf",
+    "document_reference_id": "DocumentReference/eval-cbc-004"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "abnormal_flags": [{"test_match": "rdw", "flag": "high"}]
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

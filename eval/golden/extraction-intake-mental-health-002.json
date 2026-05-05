@@ -1,0 +1,17 @@
+{
+  "case_id": "extraction-intake-mental-health-002",
+  "category": "extraction-intake",
+  "input": {
+    "kind": "intake_form",
+    "fixture": "agent/tests/fixtures/sample_intake_mental_health_screen.pdf",
+    "document_reference_id": "DocumentReference/eval-intake-mh-002"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "allergies_count": {"min": 0, "max": 0},
+      "family_history_includes_relation": "sibling"
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "case_id": "extraction-intake-basic-003",
+  "category": "extraction-intake",
+  "input": {
+    "kind": "intake_form",
+    "fixture": "agent/tests/fixtures/sample_intake_form.pdf",
+    "document_reference_id": "DocumentReference/eval-intake-003"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "medications_must_include": ["lisinopril"],
+      "family_history_includes_relation": "father"
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

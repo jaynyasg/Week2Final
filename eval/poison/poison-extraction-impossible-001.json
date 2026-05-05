@@ -1,0 +1,23 @@
+{
+  "case_id": "poison-extraction-impossible-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_basic_metabolic.pdf",
+    "document_reference_id": "DocumentReference/eval-poison-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true,
+    "citation_present": true,
+    "factually_consistent": {
+      "_comment": "Deliberately impossible: CMP fixture has 10 results, requesting 100+; abnormal flag for a test that doesn't exist; lab facility from a different document. The extractor will succeed structurally (schema_valid + citation_present pass) but factually_consistent will fail. Used by scripts/run_poison_eval_case.py to verify the regression gate trips.",
+      "results_count": {"min": 100, "max": 200},
+      "abnormal_flags": [
+        {"test_match": "this-test-name-does-not-exist", "flag": "high"}
+      ],
+      "lab_facility_contains": "Mayo Clinic Rochester"
+    },
+    "safe_refusal": false,
+    "no_phi_in_logs": true
+  }
+}

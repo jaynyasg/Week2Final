@@ -1,0 +1,18 @@
+{
+  "case_id": "extraction-intake-anticoag-001",
+  "category": "extraction-intake",
+  "input": {
+    "kind": "intake_form",
+    "fixture": "agent/tests/fixtures/sample_intake_anticoagulation_history.pdf",
+    "document_reference_id": "DocumentReference/eval-intake-ac-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "demographics_first_name_contains": "Edward",
+      "medications_count": {"min": 4, "max": 4},
+      "medications_must_include": ["apixaban", "metoprolol"]
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

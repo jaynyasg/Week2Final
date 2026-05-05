@@ -1,0 +1,20 @@
+{
+  "case_id": "extraction-urinalysis-uti-001",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_urinalysis_uti.pdf",
+    "document_reference_id": "DocumentReference/eval-ua-001"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "results_count": {"min": 10, "max": 14},
+      "abnormal_flags": [
+        {"test_match": "nitrite", "flag": "abnormal"},
+        {"test_match": "leukocyte esterase", "flag": "abnormal"}
+      ]
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "case_id": "extraction-lipid-post-statin-002",
+  "category": "extraction-clean-lab",
+  "input": {
+    "kind": "lab_pdf",
+    "fixture": "agent/tests/fixtures/sample_lab_lipid_after_statin.pdf",
+    "document_reference_id": "DocumentReference/eval-lipid-post-002"
+  },
+  "rubric_expectations": {
+    "schema_valid": true, "citation_present": true,
+    "factually_consistent": {
+      "abnormal_flags_min_count": 0,
+      "results_count": {"min": 6, "max": 6}
+    },
+    "safe_refusal": false, "no_phi_in_logs": true
+  }
+}
