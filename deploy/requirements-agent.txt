@@ -20,6 +20,10 @@ pydantic>=2.9.0
 #   /agent/chat route receives attachments and dispatches to the W2 graph.
 # pypdfium2: eager import in agent/extractors/pdf_renderer.py — renders
 #   uploaded PDFs to images for the VLM extractor.
+# pillow: pypdfium2's bitmap.to_pil() lazily imports PIL.Image but does NOT
+#   declare it as a dependency. Without this line, the first attachment-
+#   bearing /agent/chat request 500s with ModuleNotFoundError: 'PIL'.
+#   Discovered via Render logs after Option B's first attachment smoke.
 # rank-bm25: lazy import in agent/rag/corpus.py — the BM25 sparse retriever.
 #   The corpus has a graceful fallback if missing, but the demo eval expects
 #   it; ship it.
@@ -28,6 +32,7 @@ pydantic>=2.9.0
 #   installed for the conditional `import cohere` to succeed.
 langgraph>=0.2.0
 pypdfium2>=4.30.0
+pillow>=10.0.0
 rank-bm25>=0.2.2
 cohere>=5.0.0
 
