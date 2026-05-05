@@ -133,6 +133,12 @@ class TurnState(TypedDict, total=False):
     evidence_digests: Annotated[list[str], operator.add]
     handoff_digests: Annotated[list[str], operator.add]
 
+    # Supervisor bookkeeping — intake_extractor appends the
+    # document_reference_id (or file_ref) of each attachment it has finished
+    # processing. Avoids a per-hop CAS walk just to answer "is this
+    # attachment done?". See agent/runtime/supervisor.py::_has_extraction_for.
+    processed_attachment_ids: Annotated[list[str], operator.add]
+
     # Routing
     next_action: NodeName
     hop_count: int
@@ -159,6 +165,7 @@ def initial_state(
         extraction_digests=[],
         evidence_digests=[],
         handoff_digests=[],
+        processed_attachment_ids=[],
         next_action="supervisor",
         hop_count=0,
         answer=None,

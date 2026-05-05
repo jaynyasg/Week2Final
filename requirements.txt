@@ -14,3 +14,5 @@ Pillow>=10.0.0
 # W2 RAG
 rank_bm25>=0.2.2
 cohere>=5.0.0
+# W2 multi-agent graph
+langgraph>=0.2.0,<0.3.0
