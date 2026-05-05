@@ -57,15 +57,13 @@
 **Run:**
 
 ```bash
-PYTHONPATH=. python scripts/demo_extract_and_ask.py \
-  --doc-type lab_pdf \
-  --fixture agent/tests/fixtures/sample_lab_basic_metabolic.pdf \
-  --question "Is the glucose result here concerning given this patient's history?"
+QUESTION="Is the glucose result here concerning given this patient's history?" \
+  bash scripts/smoke_graph_chat.sh
 ```
 
-(That helper script is in the repo; it drives the same `attach_and_extract` + supervisor + answerer pipeline as `test_graph_live.py`, but with verbose stdout for narration.)
+That smoke script base64-encodes the lab fixture and POSTs it to the **deployed** `/agent/chat` endpoint on Render — nothing runs locally except the curl. The deployed agent then runs `attach_and_extract` + the LangGraph supervisor + the answerer, and returns the structured response.
 
-**While it runs (~25-30 seconds), narrate over the streaming output:**
+**While it runs (~25-30 seconds; first call after Render cold-start may add ~10s), narrate over the printed JSON sections:**
 > "This pipeline opens the lab PDF, renders it to images at 200 DPI, and sends the pages to gpt-4o-mini with a strict Pydantic schema. The extractor returns one Observation per result row — glucose, sodium, potassium, the rest of the CMP — every value with a bounding box pointing to the exact pixels on the page it came from. That's our anti-hallucination contract: if the model invents a value, the bbox citation can't validate, the schema rejects, and we surface an extraction error instead of a wrong answer."
 
 **Point at the extraction output as test_graph_live's structured output prints:**
@@ -86,11 +84,13 @@ PYTHONPATH=. python scripts/demo_extract_and_ask.py \
 **Run:**
 
 ```bash
-PYTHONPATH=. python scripts/demo_extract_and_ask.py \
-  --doc-type intake_form \
-  --fixture agent/tests/fixtures/sample_intake_form.pdf \
-  --question "What are this patient's allergies and family-history risk factors?"
+DOC_TYPE=intake_form \
+  FIXTURE=agent/tests/fixtures/sample_intake_form.pdf \
+  QUESTION="What are this patient's allergies and family-history risk factors?" \
+  bash scripts/smoke_graph_chat.sh
 ```
+
+Same deployed endpoint, different doc-type. The supervisor routes intake forms to the intake_extractor module rather than the lab_pdf one.
 
 **While it runs, narrate:**
 > "Same pipeline, different document type. The intake form extractor pulls demographics, chief concern, medications, allergies, and family history into a separate Pydantic schema. Notice it's not a hand-written if-else dispatcher — the supervisor classifies the document type up front and routes to the right extractor module."
@@ -98,10 +98,8 @@ PYTHONPATH=. python scripts/demo_extract_and_ask.py \
 **When the answer prints:**
 > "Penicillin allergy with a moderate hives reaction. Family history: mother with type 2 diabetes, father with heart disease, maternal grandmother with stroke. The answer ranks risk factors by severity."
 
-**Open the JSONL file briefly:** `cat data/facts/Patient__test/turn-*.jsonl | head -3`
-
-**Narrate while it scrolls:**
-> "Every extracted fact is persisted as one JSONL row under `data/facts/`. That's our LocalFactsStore — agent-side persistence keyed by patient ID and turn ID. I'll explain why we ended up here in the architecture section."
+**Point at the `extraction_summaries` block in the smoke output:**
+> "Every extracted fact is persisted server-side under `data/facts/{patient_id}/{turn_id}.jsonl` — that's the LocalFactsStore we ended up with after the OpenEMR write-path discovery. Each entry surfaces here as a structured row: doc_type, document_reference_id, counts of what was extracted, per-attachment cost and latency. The full envelope stays in the agent's CAS; the response carries just the digest you'd want to render in a chart UI. I'll explain the LocalFactsStore pivot in the architecture section."
 
 ---
 

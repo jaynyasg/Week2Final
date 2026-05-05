@@ -1,7 +1,36 @@
-# Production runtime for the FastAPI agent on Fly.io (no test deps).
+# Production runtime for the FastAPI agent on Render / Fly.io (no test deps).
+#
+# When updating this file, also bump deploy/Dockerfile.agent's pinned
+# requirements stage if it caches by file hash. The file is intentionally
+# unpinned to upper bounds -- pip resolves the latest compatible release at
+# image-build time, and the deploy CI tests catch breakage before promotion.
+
+# ── Web layer ────────────────────────────────────────────────────────────
 httpx>=0.27.0
 fastapi>=0.115.0
-openai>=1.40.0
-python-dotenv>=1.0.0
 slowapi>=0.1.9
 uvicorn[standard]>=0.30.0
+python-dotenv>=1.0.0
+
+# ── Pydantic (transitively pulled by FastAPI; pin for clarity) ───────────
+pydantic>=2.9.0
+
+# ── Week-2 supervisor + extraction (Option B wire-up, 2026-05-05) ────────
+# langgraph: eager import in agent/runtime/graph.py — required when the
+#   /agent/chat route receives attachments and dispatches to the W2 graph.
+# pypdfium2: eager import in agent/extractors/pdf_renderer.py — renders
+#   uploaded PDFs to images for the VLM extractor.
+# rank-bm25: lazy import in agent/rag/corpus.py — the BM25 sparse retriever.
+#   The corpus has a graceful fallback if missing, but the demo eval expects
+#   it; ship it.
+# cohere: lazy import in agent/rag/retrieve.py — the rerank stage. When
+#   COHERE_API_KEY is unset the package itself isn't called, but it must be
+#   installed for the conditional `import cohere` to succeed.
+langgraph>=0.2.0
+pypdfium2>=4.30.0
+rank-bm25>=0.2.2
+cohere>=5.0.0
+
+# ── LLMs ─────────────────────────────────────────────────────────────────
+# openai SDK is used for both VLM extraction and the answerer's chat call.
+openai>=1.40.0

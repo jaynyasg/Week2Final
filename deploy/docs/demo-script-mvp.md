@@ -60,13 +60,13 @@ submission — Jay Godfrey".
 **Run:**
 
 ```bash
-PYTHONPATH=. python scripts/demo_extract_and_ask.py \
-  --doc-type lab_pdf \
-  --fixture agent/tests/fixtures/sample_lab_basic_metabolic.pdf \
-  --question "Is the glucose concerning?"
+QUESTION="Is the glucose concerning?" \
+  bash scripts/smoke_graph_chat.sh
 ```
 
-**While it runs (~25 seconds), narrate over the streaming output:**
+Smoke script base64-encodes the fixture and POSTs to the **deployed** `/agent/chat` on Render. The deployed agent runs the full pipeline: PDF render -> VLM extraction -> RAG retrieval -> answerer composition.
+
+**While it runs (~25 seconds; +~10s for Render cold-start on the first call), narrate over the printed sections:**
 > "Pipeline opens the PDF, renders pages to images at 200 DPI, sends
 > them to gpt-4o-mini with a strict Pydantic schema. The extractor
 > returns one structured Observation per result row — every value
@@ -90,11 +90,13 @@ PYTHONPATH=. python scripts/demo_extract_and_ask.py \
 **Stay in terminal. Run:**
 
 ```bash
-PYTHONPATH=. python scripts/demo_extract_and_ask.py \
-  --doc-type intake_form \
-  --fixture agent/tests/fixtures/sample_intake_form.pdf \
-  --question "What are this patient's allergies and family-history risk factors?"
+DOC_TYPE=intake_form \
+  FIXTURE=agent/tests/fixtures/sample_intake_form.pdf \
+  QUESTION="What are this patient's allergies and family-history risk factors?" \
+  bash scripts/smoke_graph_chat.sh
 ```
+
+Same deployed endpoint, different doc-type. Supervisor routes intake forms to a different extractor schema -- demographics, chief concern, medications, allergies, family history.
 
 **While it runs, narrate:**
 > "Same pipeline, different document type. Intake form extractor pulls
