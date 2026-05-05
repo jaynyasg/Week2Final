@@ -1,0 +1,9 @@
+{
+  "chunk_id": "aasld-2017-hepatic-injury-patterns",
+  "guideline_id": "AASLD-2017-ABNORMAL-LIVER-CHEMISTRIES",
+  "version": "2017",
+  "section": "Pattern recognition in abnormal liver enzymes",
+  "url": "https://www.aasld.org/practice-guidelines",
+  "license_note": "AASLD 2017 evaluation of abnormal liver chemistries; paraphrased for fair use.",
+  "text": "Liver enzyme elevations are categorized as hepatocellular (ALT and AST predominantly elevated relative to alkaline phosphatase) or cholestatic (alkaline phosphatase predominantly elevated, with bilirubin often raised). The R-ratio formalizes this pattern. AST/ALT ratio offers etiologic clues: a ratio greater than 2 with both enzymes only modestly elevated suggests alcoholic liver injury; a ratio less than 1 with markedly elevated transaminases is more consistent with viral hepatitis, drug-induced liver injury, or non-alcoholic steatohepatitis. GGT elevation alongside alkaline phosphatase confirms a hepatic (rather than bone) origin. First-line workup of unexplained hepatocellular injury includes hepatitis B surface antigen, hepatitis C antibody, autoimmune markers (ANA, anti-SMA), iron studies, and a careful medication review including over-the-counter supplements."
+}

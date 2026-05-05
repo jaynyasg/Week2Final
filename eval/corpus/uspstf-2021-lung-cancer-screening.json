@@ -1,0 +1,9 @@
+{
+  "chunk_id": "uspstf-2021-lung-cancer-screening",
+  "guideline_id": "USPSTF-2021-LUNG-CANCER",
+  "version": "2021",
+  "section": "Low-dose CT screening eligibility",
+  "url": "https://www.uspreventiveservicestaskforce.org/uspstf/recommendation/lung-cancer-screening",
+  "license_note": "USPSTF 2021 lung cancer screening; paraphrased for fair use.",
+  "text": "USPSTF recommends annual low-dose CT (LDCT) screening for lung cancer in adults aged 50-80 with a 20 pack-year smoking history who currently smoke or have quit within the past 15 years (Grade B). Screening is discontinued once the patient has not smoked for 15 years, develops a health problem that substantially limits life expectancy, or is unable or unwilling to have curative lung surgery. The 2021 update lowered the eligibility age from 55 and reduced the pack-year threshold from 30, doubling the number of eligible adults and improving equity for women and Black adults. False positives and incidental findings are common; shared decision-making about benefits, harms, and the importance of smoking cessation should accompany every screen."
+}

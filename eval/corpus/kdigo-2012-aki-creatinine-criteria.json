@@ -1,0 +1,9 @@
+{
+  "chunk_id": "kdigo-2012-aki-creatinine-criteria",
+  "guideline_id": "KDIGO-AKI-2012",
+  "version": "2012",
+  "section": "Diagnostic criteria for acute kidney injury",
+  "url": "https://kdigo.org/guidelines/acute-kidney-injury/",
+  "license_note": "KDIGO Clinical Practice Guideline for Acute Kidney Injury; paraphrased for fair use.",
+  "text": "KDIGO defines acute kidney injury (AKI) as any of: an increase in serum creatinine by at least 0.3 mg/dL within 48 hours, an increase in creatinine to at least 1.5 times baseline within the prior 7 days, or urine volume below 0.5 mL/kg/hr for 6 hours. Severity is staged 1-3 based on the magnitude of creatinine rise and urine output reduction. BUN and creatinine should be interpreted alongside fluid status, recent contrast exposure, and nephrotoxic medications (NSAIDs, aminoglycosides, ACE-inhibitors during volume depletion). A BUN-to-creatinine ratio above 20:1 suggests prerenal etiology. Estimated GFR equations (CKD-EPI) are valid only at steady state and should not be used to stage AKI; trend the absolute creatinine instead."
+}

@@ -1,0 +1,9 @@
+{
+  "chunk_id": "uspstf-2020-family-history-cancer",
+  "guideline_id": "USPSTF-2019-BRCA-FAMILY-HISTORY",
+  "version": "2019",
+  "section": "Family history thresholds for genetic risk assessment",
+  "url": "https://www.uspreventiveservicestaskforce.org/uspstf/recommendation/brca-related-cancer-risk-assessment-genetic-counseling-and-genetic-testing",
+  "license_note": "USPSTF 2019 BRCA-related cancer risk recommendation; paraphrased for fair use.",
+  "text": "Family history is a critical input for risk-based screening across multiple conditions. For breast and ovarian cancer, USPSTF recommends primary care risk assessment using a validated tool (BRCAPRO, Tyrer-Cuzick, BCSC) for women with personal or family history suggestive of BRCA1/2 mutations: a first-degree relative with breast cancer at any age, especially before 50, ovarian cancer in any first- or second-degree relative, male breast cancer, or known pathogenic variant in the family. Maternal-side and paternal-side history both contribute. For colorectal cancer, a first-degree relative diagnosed under 60 lowers the screening start-age to 40 (or 10 years before the youngest affected relative's age at diagnosis, whichever is earlier). For type 2 diabetes and cardiovascular disease, family history modifies risk-based screening but does not, by itself, change pharmacologic thresholds; ASCVD risk equations and ADA criteria remain primary."
+}

@@ -1,0 +1,9 @@
+{
+  "chunk_id": "endocrine-2014-vitamin-d-deficiency",
+  "guideline_id": "ENDOCRINE-SOC-VITAMIN-D",
+  "version": "2014",
+  "section": "Vitamin D deficiency thresholds and repletion",
+  "url": "https://www.endocrine.org/clinical-practice-guidelines",
+  "license_note": "Endocrine Society Vitamin D guideline; paraphrased for fair use.",
+  "text": "Serum 25-hydroxyvitamin D (25-OH-D) is the primary measure of vitamin D status. Endocrine Society defines deficiency as <20 ng/mL and insufficiency as 20-29 ng/mL. Routine population screening is not recommended; targeted screening applies to patients with osteoporosis, malabsorption (celiac, bariatric surgery, IBD), chronic kidney or liver disease, on certain medications (anticonvulsants, glucocorticoids), and older adults at fall risk. For deficient adults, repletion is typically vitamin D2 or D3 50,000 IU weekly for 8 weeks (or 6,000 IU daily) followed by 1,500-2,000 IU daily maintenance. Recheck 25-OH-D after 8-12 weeks. Supplementation alone has not consistently shown benefit in cardiovascular events, cancer prevention, or mortality, so the goal is bone health and fall prevention rather than broad disease prevention."
+}

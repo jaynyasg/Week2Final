@@ -1,0 +1,9 @@
+{
+  "chunk_id": "uspstf-2021-smoking-cessation",
+  "guideline_id": "USPSTF-2021-TOBACCO",
+  "version": "2021",
+  "section": "Tobacco cessation interventions",
+  "url": "https://www.uspreventiveservicestaskforce.org/uspstf/recommendation/tobacco-use-in-adults-and-pregnant-women-counseling-and-interventions",
+  "license_note": "USPSTF 2021 tobacco cessation; paraphrased for fair use.",
+  "text": "USPSTF recommends that clinicians ask all adults about tobacco use, advise users to stop, and provide behavioral interventions and FDA-approved pharmacotherapy for cessation (Grade A). The 5As framework: Ask, Advise, Assess readiness, Assist, Arrange follow-up. First-line pharmacotherapies are nicotine replacement therapy (patch + short-acting like gum or lozenge for breakthrough cravings), varenicline, and bupropion SR. Combination NRT (long-acting + short-acting) outperforms monotherapy. Varenicline has the highest single-agent quit rates; once-feared neuropsychiatric warnings have been removed from labeling based on the EAGLES trial. For pregnant patients, behavioral interventions are first-line; pharmacotherapy is individualized. Quit attempts often require multiple cycles; abstinence at 6 months is the conventional success endpoint."
+}

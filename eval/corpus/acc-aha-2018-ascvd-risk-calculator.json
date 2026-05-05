@@ -1,0 +1,9 @@
+{
+  "chunk_id": "acc-aha-2018-ascvd-risk-calculator",
+  "guideline_id": "ACC-AHA-2018-CHOLESTEROL",
+  "version": "2018",
+  "section": "ASCVD risk calculator and statin intensity decisions",
+  "url": "https://www.acc.org/guidelines/hubs/cholesterol",
+  "license_note": "2018 ACC/AHA Cholesterol Guideline; paraphrased for fair use.",
+  "text": "10-year atherosclerotic cardiovascular disease (ASCVD) risk in adults aged 40-75 without clinical CVD is computed via the Pooled Cohort Equations using age, sex, race, total cholesterol, HDL, systolic BP, blood pressure treatment status, diabetes, and smoking. Risk categories: low (<5%), borderline (5%-7.5%), intermediate (7.5%-20%), high (>=20%). Intermediate-risk patients with risk-enhancing factors (family history of premature ASCVD, persistently elevated LDL >=160 mg/dL, metabolic syndrome, chronic kidney disease, inflammatory disease, premature menopause, ethnicity-specific risks, persistently elevated triglycerides >=175 mg/dL, hsCRP >=2 mg/L, lipoprotein(a) >=50 mg/dL, apoB >=130 mg/dL, ABI <0.9) favor moderate- to high-intensity statin therapy. Patients with clinical ASCVD or LDL >=190 mg/dL receive high-intensity statin without risk calculation. The risk score is a starting point for shared decision-making, not a hard threshold."
+}

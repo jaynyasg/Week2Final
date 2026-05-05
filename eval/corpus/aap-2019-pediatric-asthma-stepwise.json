@@ -1,0 +1,9 @@
+{
+  "chunk_id": "aap-2019-pediatric-asthma-stepwise",
+  "guideline_id": "NIH-EPR3-PEDIATRIC-ASTHMA",
+  "version": "2019",
+  "section": "Stepwise management for pediatric asthma",
+  "url": "https://www.nhlbi.nih.gov/health-topics/asthma-management-guidelines",
+  "license_note": "NHLBI EPR-3 + 2020 focused updates, AAP corollaries; paraphrased for fair use.",
+  "text": "Pediatric asthma is classified as intermittent or persistent (mild, moderate, severe) based on symptom frequency, nighttime awakenings, short-acting beta-agonist use, and lung function. Stepwise management for children 5-11 starts with as-needed albuterol (SABA) for intermittent disease (Step 1). Persistent disease begins controller therapy with low-dose inhaled corticosteroid (Step 2). Step 3 adds either a higher ICS dose, an ICS plus LABA combination, or an ICS plus leukotriene receptor antagonist. Severity escalation requires specialist consultation. For children under 5, ICS via metered-dose inhaler with valved holding chamber and face mask is the preferred controller. Recurrent ear infections, family history of asthma or allergies, and seasonal wheeze episodes raise pretest probability. Spirometry is recommended at age 5 and older when feasible to confirm reversible airway obstruction."
+}

@@ -1,0 +1,9 @@
+{
+  "chunk_id": "acc-aha-2014-perioperative-cardiac",
+  "guideline_id": "ACC-AHA-2014-PERIOP",
+  "version": "2014",
+  "section": "Perioperative cardiac evaluation for non-cardiac surgery",
+  "url": "https://www.acc.org/guidelines/hubs/perioperative-evaluation",
+  "license_note": "2014 ACC/AHA Perioperative Guideline; paraphrased for fair use.",
+  "text": "Perioperative cardiac risk is estimated by combining surgical risk (low, intermediate, high) with patient functional capacity (METs) and the Revised Cardiac Risk Index (RCRI: high-risk surgery, ischemic heart disease, history of heart failure, history of cerebrovascular disease, insulin-dependent diabetes, creatinine >=2 mg/dL). Patients with functional capacity >=4 METs (e.g., climbing a flight of stairs without symptoms) generally do not need additional cardiac testing before non-cardiac surgery. Pharmacologic stress testing is reserved for patients with low/unknown functional capacity AND elevated risk where the result would change perioperative management. Continuing aspirin perioperatively is reasonable for secondary CV prevention but balance bleeding risk; beta blockers should be continued if already prescribed but not started de novo within 24h of surgery."
+}

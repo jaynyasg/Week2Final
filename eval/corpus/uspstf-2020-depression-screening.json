@@ -1,0 +1,9 @@
+{
+  "chunk_id": "uspstf-2020-depression-screening",
+  "guideline_id": "USPSTF-2023-DEPRESSION",
+  "version": "2023",
+  "section": "Depression and anxiety screening in adults",
+  "url": "https://www.uspreventiveservicestaskforce.org/uspstf/recommendation/depression-anxiety-screening-adults",
+  "license_note": "USPSTF 2023 depression and anxiety recommendations; paraphrased for fair use.",
+  "text": "USPSTF recommends screening adults (including pregnant and postpartum) for depression and anxiety when adequate systems for diagnosis, treatment, and follow-up are in place (Grade B). The PHQ-9 (Patient Health Questionnaire-9) is the standard depression screen: scores 5-9 indicate mild, 10-14 moderate, 15-19 moderately severe, 20-27 severe depression. Item 9 (suicidal ideation) requires immediate safety assessment regardless of total score. The GAD-7 screens for generalized anxiety: 5-9 mild, 10-14 moderate, >=15 severe. A positive screen is not a diagnosis; confirm with a structured clinical interview. First-line treatment options include cognitive-behavioral therapy, interpersonal therapy, and SSRIs/SNRIs. Co-occurring substance use, sleep disorders, and chronic pain frequently complicate the picture and should be screened concurrently."
+}

@@ -1,0 +1,9 @@
+{
+  "chunk_id": "aha-2022-statin-intolerance",
+  "guideline_id": "AHA-2022-STATIN-INTOLERANCE",
+  "version": "2022",
+  "section": "Statin-associated muscle symptoms and alternatives",
+  "url": "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001088",
+  "license_note": "AHA Statement on Statin Intolerance; paraphrased for fair use.",
+  "text": "True statin intolerance is uncommon (~5-10%); most patients reporting myalgia tolerate a statin on rechallenge. The recommended evaluation: rule out non-statin causes (hypothyroidism, vitamin D deficiency, polypharmacy interactions, exercise-induced injury); confirm symptoms appear within weeks of starting and resolve within weeks of stopping (the SAMS-CI questionnaire helps); consider a statin holiday and rechallenge with a different statin or a lower dose. Hydrophilic statins (rosuvastatin, pravastatin) are sometimes better tolerated than lipophilic. CK should be checked if symptoms are severe; CK >10x upper limit of normal warrants stopping the statin. Non-statin LDL-lowering options (ezetimibe, bempedoic acid, PCSK9 inhibitors, inclisiran) are appropriate when statins genuinely cannot be used at target intensity, particularly in high-risk ASCVD patients."
+}

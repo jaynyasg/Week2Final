@@ -1,0 +1,9 @@
+{
+  "chunk_id": "ahrq-2021-medication-reconciliation",
+  "guideline_id": "AHRQ-2021-MED-REC",
+  "version": "2021",
+  "section": "Medication reconciliation at transitions of care",
+  "url": "https://www.ahrq.gov/patient-safety/resources/match/index.html",
+  "license_note": "AHRQ Medications at Transitions and Clinical Handoffs (MATCH) toolkit; paraphrased.",
+  "text": "Medication reconciliation is the process of comparing a patient's medication orders to all medications they have been taking, performed at every transition of care: admission, transfer, and discharge. The goal is to avoid omissions, duplications, dosing errors, and drug interactions. A complete med rec captures: drug name (generic preferred), dose, route, frequency, indication, last dose taken, and source (patient, family, pharmacy, prior records). Discrepancies are flagged, clarified with the patient or prior prescriber, and resolved before orders are written. Intake forms collected from new primary care patients are a critical med rec checkpoint; verify each medication against the dispensing pharmacy's records when possible. Cross-checking against allergies and family history during the same visit reduces downstream prescribing errors."
+}

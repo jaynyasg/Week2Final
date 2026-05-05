@@ -1,0 +1,9 @@
+{
+  "chunk_id": "kdoqi-2020-electrolyte-management",
+  "guideline_id": "KDOQI-2020-ELECTROLYTES",
+  "version": "2020",
+  "section": "Hypokalemia and hyperkalemia evaluation",
+  "url": "https://www.kidney.org/professionals/guidelines",
+  "license_note": "KDOQI commentary on electrolyte management; paraphrased for fair use.",
+  "text": "Serum potassium reference range is typically 3.5-5.0 mmol/L. Hypokalemia (K <3.5) is most often caused by diuretics (loop or thiazide), gastrointestinal losses (vomiting, diarrhea), primary hyperaldosteronism, hypomagnesemia, or shift into cells (insulin, beta-agonists, alkalosis). A potassium of 3.4 mmol/L is mild and often resolves with dietary potassium repletion alone; values <3.0 generally warrant oral or IV repletion plus magnesium repletion if low. Hyperkalemia (K >5.0) raises immediate concern for arrhythmia at >6.0 or with ECG changes (peaked T waves, widened QRS). Common causes: ACE-inhibitors/ARBs, potassium-sparing diuretics, NSAIDs, AKI, adrenal insufficiency, rhabdomyolysis, hemolysis. Pseudohyperkalemia (specimen hemolysis or thrombocytosis) should be excluded with a redrawn sample before aggressive treatment."
+}

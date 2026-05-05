@@ -1,0 +1,9 @@
+{
+  "chunk_id": "acc-2020-doac-management",
+  "guideline_id": "ACC-AHA-2019-AFIB",
+  "version": "2019-update",
+  "section": "DOAC selection and dosing for atrial fibrillation",
+  "url": "https://www.acc.org/guidelines/hubs/atrial-fibrillation",
+  "license_note": "ACC/AHA/HRS atrial fibrillation focused update; paraphrased for fair use.",
+  "text": "Direct oral anticoagulants (DOACs) are preferred over warfarin for stroke prevention in non-valvular atrial fibrillation when CHA2DS2-VASc score is >=2 in men or >=3 in women. Available DOACs and their typical dosing: apixaban 5 mg BID (reduced to 2.5 mg BID if any 2 of: age >=80, weight <=60 kg, creatinine >=1.5); rivaroxaban 20 mg daily with food (15 mg if CrCl 15-50); dabigatran 150 mg BID (110 mg or 75 mg in some regions/CrCl); edoxaban 60 mg daily (30 mg if CrCl 15-50, weight <=60, or on certain interacting drugs). DOACs are NOT used in mechanical heart valves or moderate-to-severe mitral stenosis (warfarin is the answer). Reversal agents: idarucizumab for dabigatran, andexanet alfa for apixaban/rivaroxaban; 4-factor PCC is an off-label option."
+}

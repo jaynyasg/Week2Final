@@ -1,0 +1,9 @@
+{
+  "chunk_id": "who-2011-iron-deficiency-anemia-diagnosis",
+  "guideline_id": "WHO-2011-ANEMIA-HEMOGLOBIN-CUTOFFS",
+  "version": "2011",
+  "section": "Hemoglobin cutoffs and iron deficiency workup",
+  "url": "https://www.who.int/publications/i/item/WHO-NMH-NHD-MNM-11.1",
+  "license_note": "WHO Hemoglobin concentrations for the diagnosis of anaemia (2011); paraphrased for fair use.",
+  "text": "WHO defines anemia in non-pregnant women as hemoglobin below 12.0 g/dL and in adult men as below 13.0 g/dL. Microcytic indices (MCV below 80 fL, MCH below 27 pg, MCHC below 32 g/dL) point toward iron-deficiency, thalassemia, or anemia of chronic disease. Iron studies discriminate among these: iron-deficiency anemia shows low ferritin (often less than 30 ng/mL), low serum iron, elevated total iron-binding capacity, and reduced transferrin saturation. Reactive thrombocytosis (platelets above 400 x10^9/L) is common in iron deficiency. An elevated red cell distribution width supports iron deficiency over thalassemia trait. Once confirmed, evaluate the source: in adult men and post-menopausal women, presume gastrointestinal blood loss until proven otherwise and consider endoscopy."
+}

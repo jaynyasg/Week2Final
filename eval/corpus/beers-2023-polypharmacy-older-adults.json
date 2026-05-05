@@ -1,0 +1,9 @@
+{
+  "chunk_id": "beers-2023-polypharmacy-older-adults",
+  "guideline_id": "AGS-BEERS-2023",
+  "version": "2023",
+  "section": "Potentially inappropriate medications in older adults",
+  "url": "https://geriatricscareonline.org/ProductAbstract/american-geriatrics-society-beers-criteria/",
+  "license_note": "American Geriatrics Society Beers Criteria 2023 update; paraphrased for fair use.",
+  "text": "Polypharmacy (commonly defined as concurrent use of five or more medications) is associated with increased fall risk, drug-drug interactions, and adverse drug events in adults 65 and older. The AGS Beers Criteria identify medication classes that should generally be avoided or used with caution in this population, including first-generation antihistamines, long-acting benzodiazepines, anticholinergics, sliding-scale-only insulin, and PPIs continued beyond 8 weeks without indication. At each visit, perform a structured medication reconciliation: confirm dose, frequency, and indication for every medication, screen for duplicate therapy, and look for medications that may have outlived their indication. Deprescribing is appropriate when benefits no longer outweigh risks, particularly for tertiary anticholinergics that contribute to cognitive decline and falls."
+}

@@ -562,92 +562,73 @@ class TestResourceIdParsing:
 
 
 class TestDefaultFhirClientFactory:
-    def test_returns_stub_when_env_unset(self, monkeypatch, caplog):
-        for k in ("OPENEMR_BASE_URL", "OPENEMR_FHIR_CLIENT_ID",
-                  "OPENEMR_FHIR_CLIENT_SECRET"):
-            monkeypatch.delenv(k, raising=False)
-        from agent.tools.attach_and_extract import (
-            _StubFhirClient,
-            default_fhir_client,
-        )
-        with caplog.at_level("WARNING"):
-            client = default_fhir_client()
-        assert isinstance(client, _StubFhirClient)
-        assert any("OPENEMR_FHIR_CLIENT_ID is not set" in m
-                   for m in caplog.messages)
+    """Factory selection logic in default_fhir_client().
 
-    def test_returns_writer_when_env_set(self, monkeypatch):
+    Per the 2026-05-06 ADR-006 amendment, the default backend is
+    LocalFactsStore. OpenEmrFhirWriter is opt-in via
+    ``AGENT_FACTS_BACKEND=fhir``; ``_StubFhirClient`` via
+    ``AGENT_FACTS_BACKEND=stub``.
+    """
+
+    def test_returns_local_facts_store_by_default(self, monkeypatch):
+        for k in (
+            "OPENEMR_BASE_URL", "OPENEMR_FHIR_CLIENT_ID",
+            "OPENEMR_FHIR_CLIENT_SECRET", "AGENT_FACTS_BACKEND",
+        ):
+            monkeypatch.delenv(k, raising=False)
+        from agent.tools.attach_and_extract import default_fhir_client
+        from agent.tools.local_facts_store import LocalFactsStore
+        client = default_fhir_client()
+        assert isinstance(client, LocalFactsStore)
+
+    def test_explicit_stub_backend(self, monkeypatch):
+        monkeypatch.setenv("AGENT_FACTS_BACKEND", "stub")
+        from agent.tools.attach_and_extract import (
+            _StubFhirClient, default_fhir_client,
+        )
+        client = default_fhir_client()
+        assert isinstance(client, _StubFhirClient)
+
+    def test_explicit_fhir_backend_with_full_env(self, monkeypatch):
+        monkeypatch.setenv("AGENT_FACTS_BACKEND", "fhir")
         monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
         monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
         monkeypatch.setenv("OPENEMR_FHIR_CLIENT_SECRET", "csec")
+        monkeypatch.delenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", raising=False)
         from agent.tools.attach_and_extract import default_fhir_client
         from agent.tools.openemr_fhir_writer import OpenEmrFhirWriter
         client = default_fhir_client()
         assert isinstance(client, OpenEmrFhirWriter)
 
-    def test_returns_stub_when_partial_env(self, monkeypatch, caplog):
-        # CLIENT_ID set but BASE_URL or SECRET missing -> from_env raises
-        # OpenEMRNotConfigured -> we fall back to stub with a warning.
-        monkeypatch.delenv("OPENEMR_BASE_URL", raising=False)
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_SECRET", "csec")
-        from agent.tools.attach_and_extract import (
-            _StubFhirClient,
-            default_fhir_client,
-        )
+    def test_fhir_backend_falls_back_when_client_id_missing(
+        self, monkeypatch, caplog,
+    ):
+        monkeypatch.setenv("AGENT_FACTS_BACKEND", "fhir")
+        monkeypatch.delenv("OPENEMR_FHIR_CLIENT_ID", raising=False)
+        from agent.tools.attach_and_extract import default_fhir_client
+        from agent.tools.local_facts_store import LocalFactsStore
         with caplog.at_level("WARNING"):
             client = default_fhir_client()
-        assert isinstance(client, _StubFhirClient)
-        # Should be the OpenEMRNotConfigured fallback message, not the
-        # "ID is not set" path
-        assert any("falling back to _StubFhirClient" in m
-                   for m in caplog.messages)
-
-
-# --------------------------------------------------------------------------- #
-# default_fhir_client() factory in attach_and_extract.py
-# --------------------------------------------------------------------------- #
-
-
-class TestDefaultFhirClientFactory:
-    def test_returns_stub_when_env_unset(self, monkeypatch, caplog):
-        for k in ("OPENEMR_BASE_URL", "OPENEMR_FHIR_CLIENT_ID",
-                  "OPENEMR_FHIR_CLIENT_SECRET"):
-            monkeypatch.delenv(k, raising=False)
-        from agent.tools.attach_and_extract import (
-            _StubFhirClient,
-            default_fhir_client,
-        )
-        with caplog.at_level("WARNING"):
-            client = default_fhir_client()
-        assert isinstance(client, _StubFhirClient)
+        assert isinstance(client, LocalFactsStore)
         assert any("OPENEMR_FHIR_CLIENT_ID is not set" in m
                    for m in caplog.messages)
 
-    def test_returns_writer_when_env_set(self, monkeypatch):
-        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_SECRET", "csec")
-        from agent.tools.attach_and_extract import default_fhir_client
-        from agent.tools.openemr_fhir_writer import OpenEmrFhirWriter
-        client = default_fhir_client()
-        assert isinstance(client, OpenEmrFhirWriter)
-
-    def test_returns_stub_when_partial_env(self, monkeypatch, caplog):
-        # CLIENT_ID set but BASE_URL or SECRET missing -> from_env raises
-        # OpenEMRNotConfigured -> we fall back to stub with a warning.
+    def test_fhir_backend_falls_back_when_writer_init_fails(
+        self, monkeypatch, caplog,
+    ):
+        # client_id present but the rest of from_env() prerequisites missing
+        # -> OpenEMRNotConfigured -> fall back to LocalFactsStore.
+        monkeypatch.setenv("AGENT_FACTS_BACKEND", "fhir")
         monkeypatch.delenv("OPENEMR_BASE_URL", raising=False)
         monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_SECRET", "csec")
-        from agent.tools.attach_and_extract import (
-            _StubFhirClient,
-            default_fhir_client,
-        )
+        monkeypatch.delenv("OPENEMR_FHIR_CLIENT_SECRET", raising=False)
+        monkeypatch.delenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", raising=False)
+        from agent.tools.attach_and_extract import default_fhir_client
+        from agent.tools.local_facts_store import LocalFactsStore
         with caplog.at_level("WARNING"):
             client = default_fhir_client()
-        assert isinstance(client, _StubFhirClient)
-        assert any("falling back to _StubFhirClient" in m
-                   for m in caplog.messages)
+        assert isinstance(client, LocalFactsStore)
+        assert any("writer init failed" in m for m in caplog.messages)
 
 
 # --------------------------------------------------------------------------- #
@@ -829,56 +810,6 @@ class TestJwtAssertionRequestBody:
         w = OpenEmrFhirWriter(
             base_url="https://emr.example.com",
             client_id="cid",
-            private_key_pem=pem,
-        )
-        a1 = w._build_client_assertion()
-        a2 = w._build_client_assertion()
-        # Different jti -> different assertion bodies
-        assert a1 != a2
-
-
-class TestFromEnvJwtPath:
-    def test_env_with_private_key_path_uses_jwt(
-        self, monkeypatch, tmp_path, _rsa_keypair_pem,
-    ):
-        pem, _ = _rsa_keypair_pem
-        path = tmp_path / "key.pem"
-        path.write_bytes(pem)
-        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
-        monkeypatch.setenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", str(path))
-        monkeypatch.delenv("OPENEMR_FHIR_CLIENT_SECRET", raising=False)
-        w = OpenEmrFhirWriter.from_env()
-        assert w._uses_jwt_assertion
-
-    def test_env_with_only_secret_uses_secret_path(self, monkeypatch):
-        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_SECRET", "csec")
-        monkeypatch.delenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", raising=False)
-        w = OpenEmrFhirWriter.from_env()
-        assert not w._uses_jwt_assertion
-
-    def test_env_without_either_raises(self, monkeypatch):
-        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
-        monkeypatch.delenv("OPENEMR_FHIR_CLIENT_SECRET", raising=False)
-        monkeypatch.delenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", raising=False)
-        with pytest.raises(OpenEMRNotConfigured):
-            OpenEmrFhirWriter.from_env()
-
-    def test_env_with_key_id_passes_through(
-        self, monkeypatch, tmp_path, _rsa_keypair_pem,
-    ):
-        pem, _ = _rsa_keypair_pem
-        path = tmp_path / "key.pem"
-        path.write_bytes(pem)
-        monkeypatch.setenv("OPENEMR_BASE_URL", "https://emr.example.com")
-        monkeypatch.setenv("OPENEMR_FHIR_CLIENT_ID", "cid")
-        monkeypatch.setenv("OPENEMR_FHIR_PRIVATE_KEY_PATH", str(path))
-        monkeypatch.setenv("OPENEMR_FHIR_KEY_ID", "2026-05-05")
-        w = OpenEmrFhirWriter.from_env()
-        assert w._key_id == "2026-05-05"
             private_key_pem=pem,
         )
         a1 = w._build_client_assertion()

@@ -1,0 +1,9 @@
+{
+  "chunk_id": "nice-2019-anaemia-symptom-thresholds",
+  "guideline_id": "NICE-2019-ANEMIA-IRON",
+  "version": "2019",
+  "section": "Functional anemia thresholds and symptoms",
+  "url": "https://www.nice.org.uk/guidance/ng8",
+  "license_note": "NICE guideline on iron deficiency in adults; paraphrased for fair use.",
+  "text": "Symptoms of anemia (fatigue, exertional dyspnea, headache, palpitations, restless legs) generally appear at hemoglobin below 10 g/dL, though acuity matters: a rapid drop is symptomatic at higher values than a chronic decline. Pica (craving non-food items like ice or clay) and restless legs syndrome are particularly suggestive of iron deficiency. In adult men and post-menopausal women, iron-deficiency anemia is presumed to be from gastrointestinal blood loss until proven otherwise, with upper and lower endoscopy as the standard workup. In premenopausal women, heavy menstrual bleeding is the most common cause and a careful menstrual history is the first step. Oral iron repletion (ferrous sulfate 325 mg every other day improves absorption versus daily dosing) for 3-6 months replenishes stores; check ferritin to confirm recovery before stopping."
+}

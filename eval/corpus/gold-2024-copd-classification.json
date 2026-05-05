@@ -1,0 +1,9 @@
+{
+  "chunk_id": "gold-2024-copd-classification",
+  "guideline_id": "GOLD-2024-COPD",
+  "version": "2024",
+  "section": "Spirometric staging and ABCD assessment",
+  "url": "https://goldcopd.org/2024-gold-report/",
+  "license_note": "GOLD 2024 Report; paraphrased for fair use.",
+  "text": "Chronic obstructive pulmonary disease (COPD) is diagnosed by post-bronchodilator FEV1/FVC <0.70 in a patient with appropriate exposure history (smoking, biomass, occupational dust). GOLD stages of airflow limitation are based on percent-predicted FEV1: GOLD 1 (mild) >=80%, GOLD 2 (moderate) 50-79%, GOLD 3 (severe) 30-49%, GOLD 4 (very severe) <30%. Symptom and exacerbation risk groups (A, B, E) guide therapy: group A (low symptoms, low exacerbation risk) starts with a bronchodilator; group B (high symptoms, low risk) starts with LABA + LAMA; group E (high exacerbation risk regardless of symptoms) gets LABA + LAMA, with ICS added for blood eosinophils >=300 cells/uL. Smoking cessation is the single most effective intervention to slow decline. Annual influenza and pneumococcal vaccination are routine."
+}

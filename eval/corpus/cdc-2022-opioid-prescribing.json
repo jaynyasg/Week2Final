@@ -1,0 +1,9 @@
+{
+  "chunk_id": "cdc-2022-opioid-prescribing",
+  "guideline_id": "CDC-2022-OPIOID-PAIN",
+  "version": "2022",
+  "section": "Opioid prescribing for chronic and acute pain",
+  "url": "https://www.cdc.gov/mmwr/volumes/71/rr/rr7103a1.htm",
+  "license_note": "CDC 2022 Clinical Practice Guideline for Prescribing Opioids; paraphrased.",
+  "text": "Non-opioid therapies (acetaminophen, NSAIDs, topical agents, physical therapy, CBT) are preferred for chronic non-cancer pain. When opioids are necessary, prescribe immediate-release rather than extended-release for initial therapy at the lowest effective dose, generally avoiding daily doses above 50 morphine milligram equivalents (MME) without careful reassessment. Acute pain prescriptions should match expected duration of acute injury, often 3 days or less. Before initiating long-term opioids, set realistic functional goals, screen for opioid use disorder risk, check the state PDMP, and discuss naloxone access. Avoid concurrent benzodiazepines whenever possible due to respiratory depression risk. Tapering should be slow (10% per month) for patients on long-term opioids; abrupt discontinuation can precipitate withdrawal, suicide risk, and transition to illicit use. The 2022 update softened earlier rigid dose ceilings emphasized in the 2016 guideline."
+}

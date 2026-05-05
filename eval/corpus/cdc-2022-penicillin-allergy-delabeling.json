@@ -1,0 +1,9 @@
+{
+  "chunk_id": "cdc-2022-penicillin-allergy-delabeling",
+  "guideline_id": "CDC-IDSA-2022-PENICILLIN-ALLERGY",
+  "version": "2022",
+  "section": "Penicillin allergy evaluation and de-labeling",
+  "url": "https://www.cdc.gov/antibiotic-use/clinicians/penicillin-allergy.html",
+  "license_note": "CDC + IDSA guidance on penicillin allergy de-labeling; paraphrased for fair use.",
+  "text": "Roughly 10 percent of US patients carry a penicillin-allergy label, but more than 90 percent of those, when systematically evaluated, can tolerate penicillins safely. A documented allergy of 'rash' or 'hives' from childhood, especially more than 10 years prior, is low-risk and a strong candidate for direct oral amoxicillin challenge or skin testing. Anaphylaxis, Stevens-Johnson syndrome, toxic epidermal necrolysis, DRESS, or any IgE-mediated severe cutaneous adverse reaction are absolute contraindications to re-challenge without allergy specialist involvement. Reaction severity (mild, moderate, severe) and the time interval since reaction guide risk stratification. De-labeling reduces use of broader-spectrum alternatives (vancomycin, fluoroquinolones, clindamycin) that drive C. difficile and antimicrobial resistance."
+}

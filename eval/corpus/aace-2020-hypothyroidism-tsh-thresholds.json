@@ -1,0 +1,9 @@
+{
+  "chunk_id": "aace-2020-hypothyroidism-tsh-thresholds",
+  "guideline_id": "AACE-ATA-2020-HYPOTHYROIDISM",
+  "version": "2020",
+  "section": "Diagnosis of primary hypothyroidism",
+  "url": "https://www.aace.com/disease-and-conditions/thyroid",
+  "license_note": "AACE/ATA 2020 hypothyroidism management guideline; paraphrased for fair use.",
+  "text": "Primary hypothyroidism is diagnosed when serum TSH is elevated above the laboratory reference range (typically >4.0-4.5 mIU/L) with a low or low-normal free T4. Subclinical hypothyroidism describes an elevated TSH with a still-normal free T4. Overt hypothyroidism (TSH high, free T4 low) typically warrants levothyroxine initiation; treatment of subclinical disease is individualized based on TSH magnitude (especially >10 mIU/L), pregnancy plans, anti-TPO antibody positivity, and symptom burden. A positive anti-TPO antibody supports an autoimmune (Hashimoto) etiology and predicts progression to overt disease. After initiating or adjusting levothyroxine, recheck TSH in 6-8 weeks because of the long half-life of the medication."
+}

@@ -1,0 +1,9 @@
+{
+  "chunk_id": "cdc-2024-immunization-adult-schedule",
+  "guideline_id": "CDC-ACIP-2024-ADULT",
+  "version": "2024",
+  "section": "Adult immunization schedule highlights",
+  "url": "https://www.cdc.gov/vaccines/schedules/hcp/imz/adult.html",
+  "license_note": "CDC ACIP 2024 adult immunization schedule; paraphrased for fair use.",
+  "text": "Adults are recommended to receive seasonal influenza vaccine annually, Tdap once with Td booster every 10 years, and the COVID-19 vaccine per current CDC guidance. RSV vaccine is recommended for adults >=75 years and for adults 60-74 with risk factors. Pneumococcal vaccination uses PCV20 alone (or PCV15 followed by PPSV23) for adults >=65 or for younger adults with chronic conditions (heart disease, diabetes, COPD, smoking, immunocompromise). Shingles vaccine (Shingrix, two doses) is recommended for all adults >=50, even with prior zoster or prior Zostavax. HPV is recommended through age 26 (shared decision through 45). Hepatitis B is universal up to 59. Pregnancy: Tdap each pregnancy, RSV vaccine 32-36 weeks if season-aligned, and influenza any trimester."
+}

@@ -1,0 +1,9 @@
+{
+  "chunk_id": "ada-standards-2024-medication-management",
+  "guideline_id": "ADA/STANDARDS-OF-CARE-2024",
+  "version": "2024",
+  "section": "Pharmacologic approaches to glycemic treatment",
+  "url": "https://diabetesjournals.org/care/issue/47/Supplement_1",
+  "license_note": "ADA Standards of Care; paraphrased for fair use.",
+  "text": "Metformin is the preferred initial pharmacologic agent for type 2 diabetes for most patients, including those with established ASCVD or CKD, unless contraindicated. Typical starting dose is 500 mg once or twice daily with meals, titrated to 2000 mg/day total over 4-8 weeks to minimize GI side effects. Hold metformin when eGFR is <30 mL/min/1.73m^2; use cautiously between 30-45. For patients with established ASCVD, heart failure, or albuminuric CKD, GLP-1 receptor agonists (e.g., semaglutide, liraglutide) and SGLT2 inhibitors (e.g., empagliflozin, dapagliflozin) have shown cardiovascular and renal benefit independent of A1C lowering and should be added regardless of starting A1C. Insulin remains the most potent glucose-lowering therapy; basal insulin (e.g., glargine, degludec) is typically initiated at 10 units/day or 0.1-0.2 units/kg/day and titrated."
+}

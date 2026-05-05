@@ -128,37 +128,56 @@ class _StubFhirClient:
 
 
 def default_fhir_client() -> FhirClientProtocol:
-    """Return the production FHIR client, or a stub if env vars are missing.
+    """Return the production facts-persistence backend.
 
-    Used by ``attach_and_extract`` when no client is explicitly passed in.
-    Tests SHOULD pass an explicit ``_StubFhirClient`` (or any object that
-    matches ``FhirClientProtocol``) rather than relying on this fallback so
-    they don't accidentally hit OpenEMR.
+    Resolution order (configurable via ``AGENT_FACTS_BACKEND``):
 
-    Resolution order:
-      1. If ``OPENEMR_FHIR_CLIENT_ID`` is present in env (and the rest of
-         the OPENEMR_* config is set) -> ``OpenEmrFhirWriter.from_env()``.
-      2. Otherwise -> ``_StubFhirClient`` and log a single WARNING line so
-         a forgotten config step is loud in production logs.
+      1. ``AGENT_FACTS_BACKEND=fhir`` AND OPENEMR_FHIR_CLIENT_ID is set
+         -> ``OpenEmrFhirWriter.from_env()``. Round-trips into OpenEMR's
+         FHIR write endpoints. Currently inactive on the deployed
+         OpenEMR (see ADR-006 amendment) but kept available for the day
+         FHIR writes are unblocked.
+      2. ``AGENT_FACTS_BACKEND=stub`` -> ``_StubFhirClient``, in-memory
+         only. Useful for unit tests that don't want to touch disk.
+      3. Default (``AGENT_FACTS_BACKEND`` unset or ``=local``) ->
+         ``LocalFactsStore``. Persists each call as one JSONL row under
+         ``data/facts/{patient_id}/{turn_id}.jsonl``. Per ADR-006
+         amendment, this is the production path: the deployed OpenEMR
+         doesn't accept FHIR writes (POST returns 404; ``system/*.write``
+         scopes rejected) and its Standard API requires user-context
+         tokens via password grant which is disabled at the OAuth-server
+         level on this build.
     """
-    if not (os.environ.get("OPENEMR_FHIR_CLIENT_ID") or "").strip():
-        _LOG.warning(
-            "attach_and_extract using _StubFhirClient: "
-            "OPENEMR_FHIR_CLIENT_ID is not set"
-        )
+    backend = (os.environ.get("AGENT_FACTS_BACKEND") or "").strip().lower()
+
+    if backend == "stub":
+        _LOG.info("default_fhir_client backend=stub (explicit)")
         return _StubFhirClient()
-    # Lazy import to keep module import cheap when OpenEMR isn't configured.
-    from agent.tools.openemr_fhir_writer import (
-        OpenEMRNotConfigured,
-        OpenEmrFhirWriter,
-    )
-    try:
-        return OpenEmrFhirWriter.from_env()
-    except OpenEMRNotConfigured as exc:
-        _LOG.warning(
-            "attach_and_extract falling back to _StubFhirClient: %s", exc,
-        )
-        return _StubFhirClient()
+
+    if backend == "fhir":
+        if not (os.environ.get("OPENEMR_FHIR_CLIENT_ID") or "").strip():
+            _LOG.warning(
+                "AGENT_FACTS_BACKEND=fhir but OPENEMR_FHIR_CLIENT_ID is not "
+                "set; falling back to LocalFactsStore"
+            )
+        else:
+            from agent.tools.openemr_fhir_writer import (
+                OpenEMRNotConfigured,
+                OpenEmrFhirWriter,
+            )
+            try:
+                _LOG.info("default_fhir_client backend=fhir")
+                return OpenEmrFhirWriter.from_env()
+            except OpenEMRNotConfigured as exc:
+                _LOG.warning(
+                    "AGENT_FACTS_BACKEND=fhir but writer init failed (%s); "
+                    "falling back to LocalFactsStore", exc,
+                )
+
+    # Default: LocalFactsStore. Lazy import keeps module import cheap.
+    from agent.tools.local_facts_store import LocalFactsStore
+    _LOG.info("default_fhir_client backend=local (LocalFactsStore)")
+    return LocalFactsStore()
 
 
 # ---------------------------------------------------------------------------

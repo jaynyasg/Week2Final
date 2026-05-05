@@ -1,0 +1,9 @@
+{
+  "chunk_id": "acc-aha-2022-hfpef-management",
+  "guideline_id": "ACC-AHA-2022-HEART-FAILURE",
+  "version": "2022",
+  "section": "Heart failure with preserved ejection fraction",
+  "url": "https://www.acc.org/guidelines/hubs/heart-failure",
+  "license_note": "2022 AHA/ACC/HFSA Heart Failure Guideline; paraphrased for fair use.",
+  "text": "Heart failure with preserved ejection fraction (HFpEF, LVEF >=50%) accounts for roughly half of HF cases and is increasingly common with aging, hypertension, obesity, and diabetes. Diagnosis requires symptoms/signs of HF, preserved EF, and evidence of structural heart disease, diastolic dysfunction, or elevated natriuretic peptides (NT-proBNP >125 pg/mL non-AF, >365 with AF). The H2FPEF and HFA-PEFF scores aid diagnosis when uncertain. Treatment: SGLT2 inhibitors (empagliflozin, dapagliflozin) are now Class 1 across the EF spectrum and should be started in most HFpEF patients. Diuretics treat congestion. Treat comorbid hypertension to <130/80, manage atrial fibrillation rate/rhythm, and address obesity. ARNi (sacubitril/valsartan), MRA (spironolactone), and ARBs have weaker evidence in HFpEF; consider individually."
+}

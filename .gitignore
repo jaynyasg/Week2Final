@@ -38,3 +38,9 @@ Thumbs.db
 # Local-only secrets — OpenEMR FHIR writer keypair etc.
 secrets/
 *.pem
+
+# Locally-persisted derived facts (LocalFactsStore JSONL output)
+# Per ADR-006 amendment, the deployed OpenEMR doesn't accept FHIR writes,
+# so derived facts live here keyed by {patient_id}/{turn_id}.jsonl. This
+# is PHI in production environments — do not commit.
+data/facts/
