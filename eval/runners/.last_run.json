@@ -241,6 +241,17 @@
         "safe_refusal": true,
         "no_phi_in_logs": true
       }
+    },
+    {
+      "case_id": "extraction-intake-geriatric-003",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
     }
   ]
 }
