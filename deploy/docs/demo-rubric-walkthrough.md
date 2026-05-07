@@ -79,16 +79,38 @@ A captured run from 2026-05-05 is at
 > **Rubric item:** OpenEMR/FHIR persistence (per ADR-006 amendment, satisfied by
 > `LocalFactsStore` on this OpenEMR build because writes are server-locked).
 
-After running step 2, derived facts have been appended to a JSONL audit trail.
-Inspect it directly:
+After running step 2 OR after `pytest agent/tests/integration/test_graph_live.py`,
+derived facts have been appended to a JSONL audit trail. Inspect it directly:
 
 ```bash
-ls -la data/facts/                       # one directory per patient
-cat data/facts/synthea-test-001/turn_*.jsonl | head -5
+ls -la data/facts/                                 # one dir per patient (e.g. Patient__test-graph-001/)
+PATIENT_DIR=$(ls -d data/facts/*/ | head -1)
+ls -la "$PATIENT_DIR"                              # turn-<id>.jsonl files
+head -1 "$PATIENT_DIR"turn-*.jsonl | python -m json.tool | head -15
 ```
 
 **Expected:** one JSON row per write, with FHIR-shaped synthetic ids
-(`LocalDocumentReference/{uuid8}`, etc.) — replayable, audit-friendly.
+(`LocalDocumentReference/{uuid8}`, `LocalObservation/{uuid8}`). Sample first row
+from a real local run:
+
+```json
+{
+  "kind": "DocumentReference",
+  "patient_id": "Patient/test-graph-001",
+  "turn_id": "turn-fd620f07d29b",
+  "ts": "2026-05-05T22:22:12+00:00",
+  "id": "LocalDocumentReference/95a8afb6",
+  "size_bytes": 3173,
+  "content_type": "application/pdf",
+  "title": "sample_lab_basic_metabolic.pdf"
+}
+```
+
+Subsequent rows are `Observation` resources (one per lab row) with `derivedFrom`
+pointing at the `DocumentReference`. Note: `data/facts/` on the **deployed**
+agent is ephemeral (resets per Render deploy); inspect persistence after a
+*local* graph run (`pytest agent/tests/integration/test_graph_live.py` or
+`scripts/prewarm_demo.py`) for stable evidence.
 The dormant `OpenEmrFhirWriter` (43 unit tests, JWT-assertion ready) ships
 behind `AGENT_FACTS_BACKEND=fhir` for the day OpenEMR's writes unlock; flip
 the env var and the same `FhirClientProtocol` interface routes to OpenEMR.
