@@ -316,6 +316,7 @@ def answerer(state: TurnState, cas: ContentAddressedStore) -> dict[str, Any]:
         from_node="answerer", to_node="END",
         decision_reason="composed_final_answer",
         inputs_digest=inputs_digest, outputs_digest=outputs_digest,
+        started_at=started_at, completed_at=completed_at,
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         cost_usd=cost,
