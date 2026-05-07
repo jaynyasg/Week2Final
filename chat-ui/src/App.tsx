@@ -163,6 +163,10 @@ export default function App() {
   // Option B: attachments awaiting send + structured fields from last response
   const [attachments, setAttachments] = useState<SelectedAttachment[]>([]);
   const [nextDocType, setNextDocType] = useState<DocType>("lab_pdf");
+  // Inline attachment-area error -- separate from the top-of-page `error`
+  // banner so a "too many attachments" message lands where the user just
+  // clicked, not at the top of the page (TC-4 affordance fix).
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [extractionSummaries, setExtractionSummaries] = useState<ExtractionSummary[]>([]);
   const [evidenceCitations, setEvidenceCitations] = useState<EvidenceCitation[]>([]);
   const [extractionCostUsd, setExtractionCostUsd] = useState<string>("0");
@@ -199,16 +203,19 @@ export default function App() {
       // Reset the input so picking the same file twice in a row still fires.
       if (fileInputRef.current) fileInputRef.current.value = "";
       if (picked.length === 0) return;
-      setError(null);
+      // Clear both errors at the start of a fresh pick. Inline error is the
+      // primary signal; we keep the global one in sync only when there is
+      // nothing else (network errors, send failures) competing for it.
+      setAttachmentError(null);
       setAttachments((prev) => {
         const next = [...prev];
         for (const f of picked) {
           if (next.length >= MAX_ATTACHMENTS) {
-            setError(strings.attachmentsTooMany.replace("{n}", String(MAX_ATTACHMENTS)));
+            setAttachmentError(strings.attachmentsTooMany.replace("{n}", String(MAX_ATTACHMENTS)));
             break;
           }
           if (f.size > MAX_RAW_BYTES_PER_FILE) {
-            setError(
+            setAttachmentError(
               strings.attachmentTooLarge
                 .replace("{name}", f.name)
                 .replace("{size}", formatBytes(f.size))
@@ -226,6 +233,7 @@ export default function App() {
 
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
+    setAttachmentError(null);
   }, []);
 
   const updateAttachmentDocType = useCallback((id: string, doc_type: DocType) => {
@@ -352,6 +360,7 @@ export default function App() {
       // and their tempfiles on the server are gone. The user can attach
       // new ones for the next turn.
       setAttachments([]);
+      setAttachmentError(null);
     } catch (e) {
       setRows(prior);
       setDraft(text);
@@ -679,6 +688,16 @@ export default function App() {
                 aria-hidden="true"
               />
             </div>
+            {attachmentError ? (
+              <div
+                className="alert"
+                role="alert"
+                aria-live="polite"
+                style={{ marginTop: "0.5rem", marginBottom: 0 }}
+              >
+                <strong>{strings.errorPrefix}</strong> — {attachmentError}
+              </div>
+            ) : null}
             {attachments.length > 0 ? (
               <ul
                 style={{
