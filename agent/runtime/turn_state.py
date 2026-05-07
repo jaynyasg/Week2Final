@@ -132,6 +132,10 @@ class TurnState(TypedDict, total=False):
     extraction_digests: Annotated[list[str], operator.add]
     evidence_digests: Annotated[list[str], operator.add]
     handoff_digests: Annotated[list[str], operator.add]
+    # Per-call retrieval trace (BM25/dense/RRF/rerank counts + scores) so the
+    # HTTP layer can surface "hybrid retrieval ran, here's the proof" without
+    # parsing logs. One digest per evidence_retriever invocation.
+    retrieval_trace_digests: Annotated[list[str], operator.add]
 
     # Supervisor bookkeeping — intake_extractor appends the
     # document_reference_id (or file_ref) of each attachment it has finished
@@ -165,6 +169,7 @@ def initial_state(
         extraction_digests=[],
         evidence_digests=[],
         handoff_digests=[],
+        retrieval_trace_digests=[],
         processed_attachment_ids=[],
         next_action="supervisor",
         hop_count=0,

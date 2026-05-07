@@ -185,6 +185,13 @@ class ChatResponse(BaseModel):
             "not run or surfaced no relevant evidence."
         ),
     )
+    retrieval_trace: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Per-stage hybrid-retrieval trace; None on Week-1 RGV path. "
+            "Surfaces BM25 + dense + RRF + rerank counts, model, and scores."
+        ),
+    )
     extraction_cost_usd: str = Field(
         default="0",
         description=(

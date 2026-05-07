@@ -213,6 +213,29 @@ for c in data["evidence_citations"]:
 if not data["evidence_citations"]:
     print("  (none)")
 print()
+
+print("=" * 60)
+print("RETRIEVAL TRACE  (sparse + dense + RRF + rerank)")
+print("=" * 60)
+trace = data.get("retrieval_trace")
+if not trace:
+    print("  (no retrieval ran this turn -- Week-1 RGV path or extraction-only)")
+else:
+    print(f"  corpus_size       : {trace.get('corpus_size')}")
+    bm = trace.get('bm25', {}) or {}
+    de = trace.get('dense', {}) or {}
+    fu = trace.get('fused', {}) or {}
+    rr = trace.get('rerank', {}) or {}
+    fi = trace.get('final', {}) or {}
+    print(f"  bm25 (sparse)     : k={bm.get('k')}, n={bm.get('n_returned')}, top={bm.get('top_chunks', [])[:3]}")
+    print(f"  dense             : k={de.get('k')}, n={de.get('n_returned')}, top={de.get('top_chunks', [])[:3]}")
+    print(f"  fused (RRF k={fu.get('k')}) : n={fu.get('n_returned')}, top={fu.get('top_chunks', [])[:3]}")
+    if rr.get('applied'):
+        print(f"  rerank            : APPLIED model={rr.get('model')} candidates={rr.get('candidates_in')} kept={rr.get('kept')} scores={rr.get('scores', [])}")
+    else:
+        print(f"  rerank            : SKIPPED reason={rr.get('reason')} (graceful no-rerank fallback)")
+    print(f"  final top-{fi.get('n')} chunks : {fi.get('chunk_ids', [])}")
+print()
 print("smoke: OK")
 PY
 exit $?

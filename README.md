@@ -1,223 +1,169 @@
-# Week1
+# Clinical Co-Pilot — AgentForge (Gauntlet AI Week 2)
 
-## Production deployment
+> **Graders / instructors:** start with [`SUBMISSION.md`](SUBMISSION.md) for the index, and
+> [`deploy/docs/demo-rubric-walkthrough.md`](deploy/docs/demo-rubric-walkthrough.md) for the
+> command-by-command rubric demo. Each row in the rubric crosswalk below maps to an exact
+> file path and a runnable command.
 
-The application is deployed on **Render** (primary production target). Fly.io remains running for ~72 hours as a rollback option.
+A multimodal clinical co-pilot that ingests lab PDFs and intake forms, persists derived
+facts (LocalFactsStore JSONL on this OpenEMR build per [ADR-006](.planning/adr/ADR-006-fhir-write-path.md) amendment;
+`OpenEmrFhirWriter` shipped + dormant behind `AGENT_FACTS_BACKEND=fhir`), retrieves clinical
+guidelines via hybrid sparse+dense+rerank, and produces grounded answers with structured
+citations. Runs on a LangGraph supervisor with deterministic routing and content-addressed
+state pointers.
 
-| Component | Render URL |
-| --- | --- |
-| **OpenEMR** | https://clinical-copilot-4kwb.onrender.com |
-| **Agent** | https://clinical-agent-vsn0.onrender.com |
-| **Chat UI** | https://clinical-chat-ui.onrender.com |
-| **Database** | `clinical-copilot-db:3306` (internal, private) |
+---
 
-For migration details, see [`deploy/docs/render-migration.md`](deploy/docs/render-migration.md) and [`deploy/docs/render-migration-inventory.md`](deploy/docs/render-migration-inventory.md).
+## Week 2 rubric crosswalk
 
-## Agent tests
+| Rubric item | Implementation | One-command verification |
+|---|---|---|
+| Lab PDF + intake form ingestion | [`agent/extractors/lab_pdf.py`](agent/extractors/lab_pdf.py), [`agent/extractors/intake_form.py`](agent/extractors/intake_form.py) | `bash scripts/smoke_graph_chat.sh` (deployed) — see EXTRACTION SUMMARIES block |
+| **Strict schema rejection** (Pydantic) | [`agent/schemas/`](agent/schemas/) (lab_pdf, intake_form, citations, common, envelope) | `PYTHONPATH=. py -3 scripts/demo_schema_reject.py` — 17 malformed payloads all rejected |
+| Multi-agent supervisor + 2 workers + answerer | [`agent/runtime/supervisor.py`](agent/runtime/supervisor.py), [`agent/runtime/workers.py`](agent/runtime/workers.py), [`agent/runtime/graph.py`](agent/runtime/graph.py) | `py -3 -m pytest agent/tests/integration/test_graph_live.py -v` |
+| **Hybrid RAG (sparse + dense)** | [`agent/rag/retrieve.py`](agent/rag/retrieve.py) (`retrieve_with_trace`) — BM25 + OpenAI text-embedding-3-small + RRF | smoke output's `RETRIEVAL TRACE` block shows BM25 n / dense n / fused n / final top chunks |
+| **Reranking (Cohere v3)** | [`agent/rag/retrieve.py::_cohere_rerank`](agent/rag/retrieve.py) with no-rerank fallback when `COHERE_API_KEY` unset (ADR-004) | smoke `RETRIEVAL TRACE` block: `rerank: APPLIED model=rerank-english-v3.0 ... scores=[...]` |
+| **Evidence metadata separation** (citations) | [`agent/schemas/citations.py`](agent/schemas/citations.py) + [`agent/http/schemas.py`](agent/http/schemas.py) `EvidenceCitation` (chunk_id, section, url separate from text) | smoke `EVIDENCE CITATIONS` block prints each citation's structured fields |
+| **OpenEMR/FHIR persistence** | [`agent/tools/local_facts_store.py`](agent/tools/local_facts_store.py) (default), [`agent/tools/openemr_fhir_writer.py`](agent/tools/openemr_fhir_writer.py) (dormant). Pivot reasons in [ADR-006 amendment](.planning/adr/ADR-006-fhir-write-path.md) (writes blocked at server level on this OpenEMR build) | `cat data/facts/<patient_id>/<turn_id>.jsonl` after a smoke run |
+| **50-case eval gate** (PR-blocking) | 50 cases at [`eval/golden/*.json`](eval/golden/), runner [`eval/runners/test_eval.py`](eval/runners/test_eval.py) + [`eval/runners/score_run.py`](eval/runners/score_run.py), CI gate [`.gitlab-ci.yml`](.gitlab-ci.yml) `eval-gate` job | `bash scripts/run_eval_gate_local.sh` — reports per-category pass-rate vs baseline (5pp regression budget per [ADR-005](.planning/adr/ADR-005-eval-rubric-and-budget.md)) |
+| Poison-case canary | [`eval/poison/poison-extraction-impossible-001.json`](eval/poison/poison-extraction-impossible-001.json) | `.gitlab-ci.yml` `poison-canary` job (asserts gate trips on regression) |
+| **PHI-safe logging** | [`agent/observability/taxonomy.py`](agent/observability/taxonomy.py) (curated event types, no raw PHI), [`agent/http/tool_trace.py`](agent/http/tool_trace.py) (counts not payloads) | Full policy: [`docs/PHI-LOGGING-POLICY.md`](docs/PHI-LOGGING-POLICY.md). Verify: `python -m pytest agent/tests/integration/test_agent_limits_and_observability.py -v` |
+| Bounded handoffs (max 6 hops/turn) | [`agent/runtime/supervisor.py`](agent/runtime/supervisor.py) hop-cap | `py -3 -m pytest agent/tests/unit/test_supervisor_decide.py -v` |
+| Content-addressed pointer state (ADR-003) | [`agent/runtime/cas.py`](agent/runtime/cas.py), [`agent/runtime/turn_state.py`](agent/runtime/turn_state.py) | Inspect HandoffLog rows in CAS via deployed smoke output |
+| Role-aware tooling (PHYSICIAN/NURSE/ADMIN) | [`agent/access/rbac.py`](agent/access/rbac.py), [`agent/tools/dispatch.py`](agent/tools/dispatch.py) | `py -3 -m pytest agent/tests/unit/test_rbac_matrix.py -v` |
+| Cost discipline (ADR-002) | [`agent/extractors/vlm_client.py::_compute_cost_usd`](agent/extractors/vlm_client.py) + [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md) | smoke output prints per-extraction cost; under ADR-002 budget |
+| **Surprise + Ambitious challenge tracks** (Sun final) | BFF: [`agent/http/routes_dashboard.py`](agent/http/routes_dashboard.py); SPA: [`patient-dashboard/`](patient-dashboard/); design rationale: [`migration.md`](migration.md) (R9) | `https://clinical-agent-vsn0.onrender.com/dashboard/` (live) |
 
-Primary command:
+---
 
-```bash
-python -m pytest agent/tests deploy/tests -q
-```
+## Production deployment (Render, virginia)
 
-Lint (matches CI):
+| Service | URL | Purpose |
+|---|---|---|
+| OpenEMR + embedded chat-ui | https://clinical-copilot-4kwb.onrender.com | OpenEMR site + chat-ui at `/interface/copilot/` |
+| FastAPI agent + dashboard BFF | https://clinical-agent-vsn0.onrender.com | `POST /agent/chat`, `GET /dashboard/*` |
+| Standalone chat-ui | https://clinical-chat-ui.onrender.com | React SPA over the agent |
+| MariaDB | (private) | OpenEMR's DB; not internet-exposed |
 
-```bash
-python -m ruff check agent
-```
+Blueprint: [`render.yaml`](render.yaml). Migration narrative: [`deploy/docs/render-migration.md`](deploy/docs/render-migration.md).
 
-A typical local run is about **169 passed**, **15 skipped**; skips include optional live OpenEMR, `RUN_LATENCY_GATE`, and other gated tests (counts vary—run pytest to confirm). HTTP-focused coverage includes [`test_http_deps.py`](agent/tests/unit/test_http_deps.py), [`test_http_logging_observability.py`](agent/tests/integration/test_http_logging_observability.py), and [`test_openemr_base_url_misconfiguration.py`](agent/tests/integration/test_openemr_base_url_misconfiguration.py) (OpenEMR base URL wiring regressions).
+---
 
-CI runs **ruff** and **pytest** on `agent/tests` and `deploy/tests` on **GitLab** (`.gitlab-ci.yml`) and **GitHub Actions** (`.github/workflows/agent-tests.yml`).
-
-Planning and contribution norms: [CONTRIBUTING.md](CONTRIBUTING.md).
-
-### Project narrative (reviewer-friendly)
-
-Single overview of decisions, users, eval, cost, observability: [`PROJECT-SHOWCASE.md`](PROJECT-SHOWCASE.md) (**living document**—update as milestones land).
-
-### Gauntlet / course submission (quick links)
-
-| Deliverable | Location |
-| --- | --- |
-| **Users / workflows / use cases (Stage 4, source of truth)** | [`USERS.md`](USERS.md) Part 1 ([`USER.md`](USER.md) is an alias) |
-| Architecture (+ executive summary) | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| Audit | [`AUDIT.md`](AUDIT.md) · [`AUDIT_V2.md`](AUDIT_V2.md) · [`DOCUMENT-CONTROL.md`](DOCUMENT-CONTROL.md) (Word vs markdown authority) |
-| AI cost analysis (vendor list prices + modeled examples) | [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md) |
-| Eval snapshot / how to reproduce results | [`.planning/eval-artifacts/2026-05-01-submission-prep-snapshot.md`](.planning/eval-artifacts/2026-05-01-submission-prep-snapshot.md) |
-| Observability gap inventory | [`.planning/observability-gap-analysis.md`](.planning/observability-gap-analysis.md) |
-
-**Deployed agent (Render)** — smoke check:
-
-```bash
-curl -fsS https://clinical-agent-vsn0.onrender.com/agent/health
-```
-
-Configure OpenEMR origin per [`deploy/docs/render-migration.md`](deploy/docs/render-migration.md). **Demo (3–5 min):** show OpenEMR session → chat panel → multi-turn follow-up → point to `verified` / `verification_notes` in JSON; tie narrative to use cases in [`USERS.md`](USERS.md) Part 1 and fork vs scaffold boundaries from [`.planning/ROADMAP.md`](.planning/ROADMAP.md).
-
-### Sample patient CSV fixtures (synthetic)
-
-- Directory: [`fixtures/sample-patients/`](fixtures/sample-patients/) (Synthea-style exports). The **Docker / Fly agent image** copies this tree for `AGENT_LLM_CSV_TOOLS` demos (`Dockerfile.agent`).
-- **One-command local agent:** `docker compose -f docker-compose.agent-demo.yml up --build` (set `OPENAI_API_KEY` for model-chosen tools). Clinician prompts: [`deploy/CLINICIAN-WORKFLOWS.md`](deploy/CLINICIAN-WORKFLOWS.md).
-- Validate: `python scripts/validate_sample_patient_fixtures.py` (full FK scan, ~10s) or `--quick` for CI.
-- **GitHub:** run [Validate sample patient fixtures](.github/workflows/validate-sample-fixtures.yml) manually (`workflow_dispatch`) for the full scan without waiting on PR CI.
-
-### Documentation index
-
-- [`CHANGELOG.md`](CHANGELOG.md) — notable repo changes (living)
-- [`SECURITY.md`](SECURITY.md) — how to report vulnerabilities responsibly
-- [`PROJECT-SHOWCASE.md`](PROJECT-SHOWCASE.md) — end-to-end project story + key decisions (update as work completes)
-- [`USERS.md`](USERS.md) — Stage 4: primary user, workflow, use cases + why conversational agent; Part 2 = RBAC
-- [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md) — OpenAI / Fly / Langfuse list prices + worked examples
-- [CONTRIBUTING.md](CONTRIBUTING.md)
-- [.planning/ROADMAP.md](.planning/ROADMAP.md)
-- [.planning/STATE.md](.planning/STATE.md)
-- [.planning/REQ-TEST-TRACEABILITY.md](.planning/REQ-TEST-TRACEABILITY.md)
-- [.planning/FORK-CHECKLIST.md](.planning/FORK-CHECKLIST.md)
-- [MAINTAINERS.md](MAINTAINERS.md)
-- [.planning/eval-artifacts/README.md](.planning/eval-artifacts/README.md)
-- [deploy/docs/operator-runbook.md](deploy/docs/operator-runbook.md) (operator triage)
-
-### Troubleshooting
-
-| Symptom | Where to look |
-| --- | --- |
-| **401** / auth failures | [deploy/docs/operator-runbook.md](deploy/docs/operator-runbook.md) (structured `detail` from `/agent/chat`), [deploy/docs/render-migration.md](deploy/docs/render-migration.md#troubleshooting) |
-| **502** / upstream errors | [deploy/docs/render-migration.md](deploy/docs/render-migration.md#troubleshooting) |
-| **413** payload too large | [deploy/docs/operator-runbook.md](deploy/docs/operator-runbook.md) (`413 payload_too_large`) |
-
-Local onboarding: `make doctor` (or `pwsh scripts/doctor.ps1` / `bash scripts/doctor.sh`) prints Python and pytest versions plus whether live OpenEMR E2E env flags are set.
-
-### Optional: gated live OpenEMR E2E
-
-These checks call the real deployed OpenEMR (and optionally your deployed agent). They are **skipped by default**. Do not commit tokens; copy variables from [`.env.example`](.env.example) into a local `.env` (gitignored).
-
-| Variable | Purpose |
-| --- | --- |
-| `RUN_LIVE_OPENEMR_E2E=1` | Enable the gate (`RUN_LIVE_OPENEMR_TESTS=1` is an alias). |
-| `OPENEMR_BASE_URL` | Deployed OpenEMR base URL. |
-| `OPENEMR_AUTHORIZATION` | Full `Authorization` header value (e.g. `Bearer …`). |
-| `OPENEMR_BEARER_TOKEN` | Raw token; tests add `Bearer` if missing. |
-| `AGENT_BASE_URL` | Optional; if set, smoke `POST …/agent/chat` against a deployed agent. |
-| Attachments | `POST /agent/chat` accepts inline-base64 PDFs in `attachments` (max 4/turn, lab_pdf or intake_form). Dispatches to the W2 LangGraph supervisor; response carries `extraction_summaries`, `evidence_citations`, `extraction_cost_usd`. Smoke: `bash scripts/smoke_graph_chat.sh`. |
-
-Implementation: [`agent/tests/integration/test_live_openemr_optional.py`](agent/tests/integration/test_live_openemr_optional.py) (four tests; skipped unless the env vars above are set).
-
-## Deploy agent
-
-### Render (production)
-
-Full steps and context: [`deploy/docs/render-migration.md`](deploy/docs/render-migration.md). This app uses [`Dockerfile.agent`](Dockerfile.agent).
+## 90-second smoke (deployed)
 
 ```bash
-bash deploy/scripts/deploy_render.sh
+git clone https://labs.gauntletai.com/jaygodfrey/Week2.git
+cd Week2
+bash scripts/smoke_graph_chat.sh
 ```
 
-After deploy, smoke the service:
+Expected output sections:
+- `ASSISTANT MESSAGE` — grounded answer with `[LAB:...]` and `[GUIDELINE:...]` citations
+- `EXTRACTION SUMMARIES (1)` — counts + cost
+- `EVIDENCE CITATIONS (N)` — chunk_id, section, URL per citation (R7-style metadata separation)
+- `RETRIEVAL TRACE` — BM25 n / dense n / RRF fused / rerank applied + scores (sparse+dense+rerank visibility)
+
+A captured run: [`.planning/eval-artifacts/2026-05-05-option-b-deployed-smoke.md`](.planning/eval-artifacts/2026-05-05-option-b-deployed-smoke.md).
+
+---
+
+## Architecture in one paragraph
+
+A LangGraph state-graph supervisor (deterministic `decide()`, only LLM call in routing is
+a tiny clinical-concept classifier) routes between two workers — `intake_extractor`
+(`attach_and_extract` for lab PDFs and intake forms via gpt-4o-mini with Pydantic-validated
+extraction) and `evidence_retriever` (`retrieve_with_trace`: BM25 top-20 + dense top-20 +
+RRF k=60 + Cohere Rerank v3 top-5 with a no-rerank fallback) — plus an `answerer` node that
+composes the final reply. State carries SHA-256 pointers into a content-addressed store, so
+worker outputs stay compact and serializable. Derived facts persist via `LocalFactsStore`
+(JSONL under `data/facts/{patient}/{turn}.jsonl`, FHIR-shaped synthetic ids) since the
+deployed OpenEMR's FHIR write path is locked on this build (ADR-006 amendment); the
+`OpenEmrFhirWriter` is shipped + tested but dormant behind `AGENT_FACTS_BACKEND=fhir`.
+Every supervisor → worker transition logs a `HandoffLog` row keyed by step_id, making
+traces fully replayable from the CAS. Bounded at max 6 hops per turn.
+
+Diagram + narrative: [`W2_ARCHITECTURE.md`](W2_ARCHITECTURE.md). ADRs:
+[`.planning/adr/INDEX.md`](.planning/adr/INDEX.md).
+
+---
+
+## Local reproduction
 
 ```bash
-curl -fsS https://clinical-agent-vsn0.onrender.com/agent/health
+# Python env (3.12+)
+python -m venv .venv
+source .venv/bin/activate     # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+# Set OPENAI_API_KEY (and optionally COHERE_API_KEY for full rerank)
+export OPENAI_API_KEY=sk-...
+
+# Unit + integration tests (~338 should pass)
+PYTHONPATH=. python -m pytest agent/tests/unit -q
+PYTHONPATH=. python -m pytest agent/tests/integration/test_chat_route.py agent/tests/integration/test_chat_route_with_attachments.py -q
+
+# Schema rejection demo (17 malformed payloads, no API key needed)
+PYTHONPATH=. python scripts/demo_schema_reject.py
+
+# 50-case eval gate (one-command)
+bash scripts/run_eval_gate_local.sh
+
+# Live graph end-to-end (~51 s, ~$0.006 OpenAI cost)
+PYTHONPATH=. python -m pytest agent/tests/integration/test_graph_live.py -v
+
+# 12-query corpus retrieval recall (BM25 only, no API key needed)
+PYTHONPATH=. python scripts/verify_corpus_retrieval.py | tail -10
+
+# Deployed smoke
+bash scripts/smoke_graph_chat.sh
 ```
 
-You can optionally run [`scripts/smoke_agent_service.sh`](scripts/smoke_agent_service.sh), or on Windows [`scripts/smoke_agent_service.ps1`](scripts/smoke_agent_service.ps1).
+A pre-commit hook at [`scripts/precommit-syntax-check.sh`](scripts/precommit-syntax-check.sh)
+catches silent file truncations (a OneDrive-sync hazard); install once via
+`bash scripts/precommit-syntax-check.sh --install`.
 
-### Legacy: Fly.io deployment (rollback target)
+---
 
-Fly.io remains available for ~72 hours as a rollback target. Full steps: [`deploy/README-fly-agent.md`](deploy/README-fly-agent.md). This app uses [`fly.agent.toml`](fly.agent.toml) and [`Dockerfile.agent`](Dockerfile.agent).
+## CI gates
 
-For **502/500** responses or **auth** problems, see [Troubleshooting](deploy/README-fly-agent.md#troubleshooting) in that guide.
+GitLab (`.gitlab-ci.yml`):
+- `ruff` + `pytest` over `agent/tests` and `deploy/tests` (per-PR)
+- `eval-gate` (50-case rubric, blocks merge if regression > 5pp per category)
+- `poison-canary` (asserts gate trips on a deliberately-failing case)
 
-Optional `workflow_dispatch` deploy: [`.github/workflows/fly-agent-manual.yml`](.github/workflows/fly-agent-manual.yml) (repo secret `FLY_API_TOKEN`); concurrency queues overlapping runs.
+GitHub Actions (`.github/workflows/`):
+- `agent-tests.yml` — pytest mirror
+- `latency-gate-scheduled.yml` — periodic latency budget check
+- `validate-sample-fixtures.yml` — Synthea CSV cohort integrity
 
-```bash
-fly deploy --config fly.agent.toml
-fly secrets set OPENEMR_BASE_URL=https://your-openemr.example/
-```
+---
 
-After deploy, smoke the service (replace the host with your Fly app URL):
+## Documentation index
 
-```bash
-curl -fsS https://<your-app>.fly.dev/agent/health
-```
+- [`SUBMISSION.md`](SUBMISSION.md) — submission entry point for graders
+- [`deploy/docs/demo-rubric-walkthrough.md`](deploy/docs/demo-rubric-walkthrough.md) — command-by-command rubric demo
+- [`docs/PHI-LOGGING-POLICY.md`](docs/PHI-LOGGING-POLICY.md) — PHI logging policy + verification
+- [`W2_ARCHITECTURE.md`](W2_ARCHITECTURE.md) — diagrams + invariants
+- [`.planning/adr/INDEX.md`](.planning/adr/INDEX.md) — 7 ADRs (with ADR-006 amendment for the FHIR-write pivot)
+- [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md) — list-price cost model
+- [`PROJECT-SHOWCASE.md`](PROJECT-SHOWCASE.md) — narrative for reviewers
+- [`USERS.md`](USERS.md) — user/workflow source of truth (Stage 4)
+- [`migration.md`](migration.md) — Surprise/Ambitious challenge framework defense
+- [`CHANGELOG.md`](CHANGELOG.md) — notable repo changes
 
-Do not put tokens or other secrets in the README; configure them via `fly secrets` or your shell environment.
+---
 
-## Getting started
+## Known limitations (intentional, not bugs)
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- **OpenEMR FHIR write path is locked on this build.** Discovered empirically (~10h of probing); the writer code is shipped + tested but dormant. See ADR-006 amendment for the protocol exchange evidence.
+- **Synthea-on-this-OpenEMR-build** does not expose `Condition` or `CareTeam` resources for any patient in the user-context FHIR panel. Dashboard cards (R7) handle the empty case gracefully and document this honestly.
+- **Render free-tier cold-start** adds ~10–30 s on first request after idle.
+- **Public PKCE OAuth clients are not supported** on the deployed OpenEMR build (`token_endpoint_auth_methods_supported = [client_secret_post]` only). Dashboard SPA uses a confidential-client BFF accordingly.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+---
 
-## Add your files
+## Submission tags
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://labs.gauntletai.com/jaygodfrey/Week1.git
-git branch -M main
-git push -uf origin main
-```
-
-## Integrate with your tools
-
-* [Set up project integrations](https://labs.gauntletai.com/jaygodfrey/Week1/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script 
+- `mvp-submission` — Wednesday MVP
+- `option-b-complete` — Thursday Early Submission prep
+- `week2-final` — Sunday final (Surprise + Ambitious + polish)

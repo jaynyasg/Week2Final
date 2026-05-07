@@ -62,6 +62,7 @@ async def chat_turn(
             extraction_summaries=result.extraction_summaries,
             evidence_citations=result.evidence_citations,
             extraction_cost_usd=result.extraction_cost_usd,
+            retrieval_trace=result.retrieval_trace,
         )
 
     st, assistant = run_turn(

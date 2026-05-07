@@ -18,6 +18,7 @@ based on ``body.attachments`` being empty.
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import os
 import pathlib
@@ -230,6 +231,9 @@ class GraphTurnResult:
     extraction_summaries: list[ExtractionSummary] = field(default_factory=list)
     evidence_citations: list[EvidenceCitation] = field(default_factory=list)
     extraction_cost_usd: str = "0"
+    # Per-stage hybrid-retrieval trace from agent.rag.retrieve.retrieve_with_trace.
+    # None when no retrieval ran this turn (Week-1 RGV path or attachments-only).
+    retrieval_trace: dict[str, Any] | None = None
 
 
 def _envelope_to_summary(env: ExtractionEnvelope) -> ExtractionSummary:
@@ -380,6 +384,15 @@ def run_graph_chat_turn(
                 )
             )
 
+        # Materialize the hybrid-retrieval trace (last invocation wins; if
+        # multi-hop retrieval ran, take the most recent stage-summary).
+        retrieval_trace: dict[str, Any] | None = None
+        for digest in final.get("retrieval_trace_digests", []) or []:
+            try:
+                retrieval_trace = json.loads(store.get(digest))
+            except (KeyError, json.JSONDecodeError):
+                continue
+
         assistant_message = final.get("answer") or ""
         out_messages = list(messages) + [
             {"role": "user", "content": user_message},
@@ -408,6 +421,7 @@ def run_graph_chat_turn(
             extraction_summaries=extraction_summaries,
             evidence_citations=citations,
             extraction_cost_usd=str(total_cost),
+            retrieval_trace=retrieval_trace,
         )
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)

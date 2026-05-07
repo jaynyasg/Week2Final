@@ -146,18 +146,26 @@ def intake_extractor(state: TurnState, cas: ContentAddressedStore) -> dict[str, 
 
 
 def evidence_retriever(state: TurnState, cas: ContentAddressedStore) -> dict[str, Any]:
-    """Run hybrid RAG retrieval over the guideline corpus."""
-    from agent.rag.retrieve import retrieve
+    """Run hybrid RAG retrieval over the guideline corpus.
+
+    Captures the per-stage trace (BM25/dense/RRF/rerank counts + scores) and
+    persists it to CAS so the HTTP layer can surface stage-level visibility
+    in ChatResponse. See agent.rag.retrieve.retrieve_with_trace.
+    """
+    from agent.rag.retrieve import retrieve_with_trace
 
     started_at = datetime.now(timezone.utc)
     query = state.get("user_message", "")
     inputs_digest = cas.put({"query": query})
 
-    chunks = retrieve(query)
+    chunks, trace = retrieve_with_trace(query)
     completed_at = datetime.now(timezone.utc)
 
     new_digests: list[str] = [cas.put(c) for c in chunks]
-    outputs_digest = cas.put({"evidence_digests": new_digests})
+    trace_digest: str = cas.put(trace)
+    outputs_digest = cas.put(
+        {"evidence_digests": new_digests, "retrieval_trace_digest": trace_digest},
+    )
 
     log = _new_handoff(
         turn_id=state["turn_id"],
@@ -169,6 +177,7 @@ def evidence_retriever(state: TurnState, cas: ContentAddressedStore) -> dict[str
     )
     return {
         "evidence_digests": new_digests,
+        "retrieval_trace_digests": [trace_digest],
         "handoff_digests": [cas.put(log)],
         "hop_count": state.get("hop_count", 0) + 1,
     }
@@ -307,17 +316,15 @@ def answerer(state: TurnState, cas: ContentAddressedStore) -> dict[str, Any]:
         from_node="answerer", to_node="END",
         decision_reason="composed_final_answer",
         inputs_digest=inputs_digest, outputs_digest=outputs_digest,
-        started_at=started_at, completed_at=completed_at,
-        tokens_in=tokens_in, tokens_out=tokens_out, cost_usd=cost,
-    )
-    _LOG.info(
-        "answerer turn_id=%s tokens=%d/%d cost_usd=%s",
-        state["turn_id"], tokens_in, tokens_out, cost,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        cost_usd=cost,
     )
     return {
         "answer": answer,
         "handoff_digests": [cas.put(log)],
         "hop_count": state.get("hop_count", 0) + 1,
+        "next_action": "END",
     }
 
 
