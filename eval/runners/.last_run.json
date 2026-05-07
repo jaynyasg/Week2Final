@@ -111,6 +111,17 @@
       }
     },
     {
+      "case_id": "extraction-hba1c-diabetic-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
       "case_id": "extraction-cmp-clean-005",
       "category": "extraction-clean-lab",
       "rubric": {
@@ -166,8 +177,8 @@
       }
     },
     {
-      "case_id": "extraction-hba1c-diabetic-002",
-      "category": "extraction-clean-lab",
+      "case_id": "extraction-intake-anticoag-002",
+      "category": "extraction-intake",
       "rubric": {
         "schema_valid": true,
         "citation_present": true,
