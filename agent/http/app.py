@@ -24,6 +24,7 @@ from agent.observability.metrics_counters import render_prometheus
 from agent.http.env import load_dotenv_if_present
 from agent.http.middleware_body_limit import body_too_large_response
 from agent.http.routes_chat import chat_turn
+from agent.http.routes_dashboard import router as dashboard_router
 from agent.http.schemas import ChatResponse
 
 _LOG = logging.getLogger(__name__)
@@ -221,5 +222,9 @@ def create_app() -> FastAPI:
         """
         assert_tool_allowed(role, tool_name)
         return {"status": "ok", "role": role, "tool": tool_name}
+
+    # Surprise + Ambitious challenge tracks: BFF for the patient-dashboard SPA.
+    # Mounted at /dashboard/* -- independent of the /agent/* surface above.
+    app.include_router(dashboard_router)
 
     return app
