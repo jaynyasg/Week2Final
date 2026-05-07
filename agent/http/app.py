@@ -234,7 +234,6 @@ def create_app() -> FastAPI:
     # by Dockerfile.agent stage 1). Mount AFTER include_router so BFF routes
     # (/dashboard/auth/*, /dashboard/api/*) win; remaining /dashboard/* paths fall
     # through to index.html for SPA client-side routing.
-    import os.path
     _spa_dist = "/app/patient-dashboard-dist"
     if os.path.isdir(_spa_dist):
         app.mount("/dashboard", StaticFiles(directory=_spa_dist, html=True), name="dashboard-spa")
