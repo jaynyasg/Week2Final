@@ -69,6 +69,12 @@ That smoke script base64-encodes the lab fixture and POSTs it to the **deployed*
 **Point at the printed `EXTRACTION SUMMARIES` block:**
 > "Ten lab results extracted, two abnormal flags — Fasting Glucose 112 mg/dL [high], reference range 70-99, and Potassium 3.4 mmol/L [low], reference range 3.5-5.1. Cost $0.0058 — under the $0.006 ADR-002 budget. The supervisor sees the extraction is done, hands off to the evidence retriever, then to the answerer."
 
+**When the `EVIDENCE CITATIONS` block prints, point at it:**
+> "Three guideline chunks the answerer cited — chunk_id, section name, and source URL each as separate fields. That's the metadata-separation contract: the chat UI can render link-out cards without seeing chunk text."
+
+**Point at the `RETRIEVAL TRACE` block (added in week2-final):**
+> "And here's the retrieval pipeline laid bare in one block. Corpus size 30. BM25 sparse top-3 — different chunk ids than the dense top-3, which proves both lanes ran. Reciprocal-rank fusion at k=60 produces a third top-3. Then Cohere Rerank v3 took the top 5 fused candidates and reordered down to 3 with explicit relevance scores. Final top-3 ids printed at the bottom. Graceful degradation: if `COHERE_API_KEY` is unset this line reads `SKIPPED reason=cohere_api_key_unset` and the fused order is used directly. ADR-004."
+
 **When the final answer prints:**
 > "The answer cites the extracted glucose value with its bbox, AND cites the ADA glycemic-targets corpus chunk. Two-sided grounding."
 
