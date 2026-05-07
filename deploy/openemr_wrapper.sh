@@ -56,9 +56,15 @@ write_copilot_apache_conf() {
       echo "SSLProxyCheckPeerCN Off"
       echo "SSLProxyCheckPeerName Off"
     fi
+    # Global ProxyTimeout — attachment-bearing chat turns through the W2
+    # graph take ~30-50 s steady-state plus Render cold-start, which exceeds
+    # Apache's 60 s default and 502s the request mid-flight. Per-Location
+    # timeout= below also sets it explicitly (defense in depth).
+    echo "ProxyTimeout 120"
+    echo ""
     echo "<Location /agent>"
     echo "    ProxyPreserveHost Off"
-    echo "    ProxyPass ${agent_url}/agent"
+    echo "    ProxyPass ${agent_url}/agent timeout=120"
     echo "    ProxyPassReverse ${agent_url}/agent"
     echo "</Location>"
     echo ""
@@ -66,7 +72,7 @@ write_copilot_apache_conf() {
     echo "# Path is limited to /interface (common when \$web_root is /interface)."
     echo "<Location /interface/clinical-agent>"
     echo "    ProxyPreserveHost Off"
-    echo "    ProxyPass ${agent_url}/agent"
+    echo "    ProxyPass ${agent_url}/agent timeout=120"
     echo "    ProxyPassReverse ${agent_url}/agent"
     echo "</Location>"
     echo ""
