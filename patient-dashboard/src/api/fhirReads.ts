@@ -21,9 +21,12 @@ function entries<T>(bundle: Bundle<T> | T[] | null | undefined): T[] {
     .filter((r): r is T => Boolean(r));
 }
 
-/** Fetch all patients in the user's panel. Limited to first page of the Bundle. */
+/** Fetch all patients in the user's panel. OpenEMR's FHIR silently returns
+ *  total=0 when _count exceeds its (undocumented, low) cap, so we omit
+ *  _count entirely and accept the server's default page size. The 117-patient
+ *  Synthea seed fits in one default-paged Bundle on this build. */
 export async function listPatients(): Promise<Patient[]> {
-  const bundle = await fhirGet<Bundle<Patient>>("Patient?_count=200");
+  const bundle = await fhirGet<Bundle<Patient>>("Patient");
   return entries(bundle);
 }
 
