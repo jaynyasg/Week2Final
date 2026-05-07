@@ -252,6 +252,182 @@
         "safe_refusal": true,
         "no_phi_in_logs": true
       }
+    },
+    {
+      "case_id": "extraction-intake-geriatric-004",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-mental-health-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-mental-health-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-minimal-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-minimal-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pediatric-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pediatric-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pediatric-003",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pregnancy-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pregnancy-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lft-elevated-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lft-elevated-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lft-elevated-003",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lipid-multi-abnormal-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lipid-multi-abnormal-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lipid-multi-abnormal-003",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
     }
   ]
 }
