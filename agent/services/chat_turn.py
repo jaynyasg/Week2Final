@@ -27,7 +27,17 @@ import tempfile
 import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
+
+if TYPE_CHECKING:
+    # Imported under TYPE_CHECKING to break the agent.http <-> agent.services
+    # circular import while still letting ruff/mypy see the names used in
+    # type annotations below. Runtime imports happen inside functions.
+    from agent.http.schemas import (
+        AttachmentBlob,
+        EvidenceCitation,
+        ExtractionSummary,
+    )
 
 from agent.access.rbac import canonical_agent_role
 # NOTE: ``agent.http.schemas`` is intentionally NOT imported at module top.

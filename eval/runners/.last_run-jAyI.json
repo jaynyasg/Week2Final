@@ -1,0 +1,125 @@
+{
+  "records": [
+    {
+      "case_id": "extraction-cbc-anemia-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-anemia-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-anemia-003",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-anemia-004",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-normal-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-normal-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-003",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-004",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-005",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    }
+  ]
+}

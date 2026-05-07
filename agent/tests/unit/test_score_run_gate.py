@@ -23,7 +23,6 @@ import pytest
 
 from eval.runners.score_run import (
     ABSOLUTE_FLOOR,
-    REGRESSION_BUDGET,
     RUBRIC_CATEGORIES,
     aggregate,
     evaluate,

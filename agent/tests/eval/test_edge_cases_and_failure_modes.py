@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 
-from agent.access.rbac import ToolRefusal
 from agent.tools.csv_cohort import CsvCohortStore, fixture_csv_root, reset_cohort_store_for_tests
 from agent.tools.dispatch import execute_tool_function
 from agent.tools.openemr_fhir import OpenEMRNotConfigured
