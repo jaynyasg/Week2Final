@@ -17,6 +17,7 @@ import httpx
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 
 from agent.access.rbac import ToolRefusal, assert_tool_allowed, log_tool_refusal
 from agent.http.deps import resolve_agent_role
@@ -223,8 +224,19 @@ def create_app() -> FastAPI:
         assert_tool_allowed(role, tool_name)
         return {"status": "ok", "role": role, "tool": tool_name}
 
+
     # Surprise + Ambitious challenge tracks: BFF for the patient-dashboard SPA.
     # Mounted at /dashboard/* -- independent of the /agent/* surface above.
+    # See agent/http/routes_dashboard.py and migration.md (R5/R10/R12/R14).
     app.include_router(dashboard_router)
+
+    # Patient-dashboard SPA static files (built into image at /app/patient-dashboard-dist
+    # by Dockerfile.agent stage 1). Mount AFTER include_router so BFF routes
+    # (/dashboard/auth/*, /dashboard/api/*) win; remaining /dashboard/* paths fall
+    # through to index.html for SPA client-side routing.
+    import os.path
+    _spa_dist = "/app/patient-dashboard-dist"
+    if os.path.isdir(_spa_dist):
+        app.mount("/dashboard", StaticFiles(directory=_spa_dist, html=True), name="dashboard-spa")
 
     return app

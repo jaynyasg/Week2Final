@@ -1,15 +1,35 @@
-# Minimal production image for the Clinical Co-Pilot FastAPI agent (scaffold).
-# Build context: repository root. Deploy: fly deploy --config fly.agent.toml
+# Production image for the Clinical Co-Pilot FastAPI agent + bundled
+# patient-dashboard SPA (Surprise + Ambitious challenge tracks).
 #
-# Uvicorn loads create_app() as a factory; PYTHONPATH must include the repo root
-# so the top-level `agent` package resolves.
+# Build: docker build -f Dockerfile.agent -t clinical-agent .
+# Run on Render: image is built from this file by the clinical-agent service;
+# Render injects PORT, OPENEMR_*, OPENAI_API_KEY, etc. via the service env.
+#
+# Stage 1 builds the patient-dashboard Vite SPA with VITE_BASE_PATH=/dashboard
+# so produced asset URLs resolve at the /dashboard/ mount.
+# Stage 2 is the existing Python agent + a copy of the SPA dist.
 
+# ---------------------------------------------------------------------------
+# Stage 1: build patient-dashboard SPA
+# ---------------------------------------------------------------------------
+FROM node:20-alpine AS spa-builder
+WORKDIR /spa
+ENV VITE_BASE_PATH=/dashboard
+COPY patient-dashboard/package.json patient-dashboard/package-lock.json* ./
+# npm install (not npm ci) because lock file may not be committed yet — first
+# build will generate it; subsequent builds will be reproducible.
+RUN npm install --no-audit --no-fund
+COPY patient-dashboard/ ./
+RUN npm run build
+
+# ---------------------------------------------------------------------------
+# Stage 2: Python agent
+# ---------------------------------------------------------------------------
 FROM python:3.12-slim
 
-# Override at build: docker build -f Dockerfile.agent --build-arg IMAGE_SOURCE_URL=https://your.git/host/repo .
 ARG IMAGE_SOURCE_URL=https://example.com/replace-with-canonical-repo-url
 LABEL org.opencontainers.image.title="Clinical Co-Pilot FastAPI agent" \
-    org.opencontainers.image.description="Minimal production image for the Clinical Co-Pilot FastAPI agent (scaffold); Uvicorn loads create_app() with PYTHONPATH=/app." \
+    org.opencontainers.image.description="FastAPI agent + bundled patient-dashboard SPA at /dashboard/." \
     org.opencontainers.image.source="${IMAGE_SOURCE_URL}"
 
 RUN apt-get update \
@@ -33,6 +53,10 @@ COPY fixtures/sample-patients /app/fixtures/sample-patients
 # when the route dispatches to the graph path. Option B fix, 2026-05-05.
 COPY eval/corpus /app/eval/corpus
 
+# Built SPA dist from stage 1 — served by FastAPI's StaticFiles at /dashboard/
+# (after BFF routes; see agent/http/app.py).
+COPY --from=spa-builder /spa/dist /app/patient-dashboard-dist
+
 RUN useradd --create-home --system --uid 10001 appuser \
     && chown -R appuser:appuser /app
 USER appuser
@@ -43,11 +67,7 @@ ENV FIXTURE_PATIENT_CSV_DIR=/app/fixtures/sample-patients
 
 EXPOSE 8080
 
-# Optional local/orchestrator health; Fly uses http_service.checks in fly.agent.toml,
-# Render uses healthCheckPath in render.yaml. PORT comes from the orchestrator
-# (Render injects it; Fly omits it → :- default kicks in).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -fsS "http://127.0.0.1:${PORT:-8080}/agent/health" || exit 1
 
-# Shell form so ${PORT} expands at runtime (exec form + JSON array does not expand env vars).
 CMD sh -c 'exec uvicorn agent.http.app:create_app --factory --host 0.0.0.0 --port "${PORT:-8080}"'
