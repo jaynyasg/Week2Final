@@ -125,3 +125,23 @@ jobs:
         run: |
           npm ci
           npm run build
+
+  # Patient-dashboard SPA build (Surprise + Ambitious challenge tracks).
+  # Runs on every PR — small TypeScript SPA, no lockfile committed yet so we
+  # use `npm install` instead of `npm ci`. Both tsc -b (typecheck) and
+  # vite build run as part of `npm run build`.
+  patient-dashboard-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install and build patient-dashboard
+        working-directory: patient-dashboard
+        env:
+          VITE_BASE_PATH: /dashboard
+        run: |
+          npm install --no-audit --no-fund
+          npm run build

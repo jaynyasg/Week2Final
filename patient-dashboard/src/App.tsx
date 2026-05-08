@@ -11,6 +11,9 @@ import { MedicationsCard } from "./components/cards/MedicationsCard";
 import { PrescriptionsCard } from "./components/cards/PrescriptionsCard";
 import { CareTeamCard } from "./components/cards/CareTeamCard";
 import { UpcomingAppointmentsCard } from "./components/cards/UpcomingAppointmentsCard";
+import { LegacyNavCard } from "./components/LegacyNavCard";
+import { OnCallSchedulingCard } from "./components/OnCallSchedulingCard";
+import { patientDisplayName } from "./api/fhirReads";
 
 type AuthState =
   | { status: "loading" }
@@ -107,13 +110,14 @@ export function App(): JSX.Element {
         <UpcomingAppointmentsCard patientId={patientId} />
       </section>
 
-      <section style={comingSoon}>
-        <h3 style={{ margin: "0 0 8px", fontSize: "1em" }}>Upcoming work</h3>
-        <ul style={{ margin: 0, paddingLeft: 18, color: "#555", fontSize: "0.9em" }}>
-          <li>Hourly on-call scheduling - guided handoff to legacy OpenEMR (F1, U5)</li>
-          <li>Hybrid nav: deep-link into legacy OpenEMR chart screens (R12, U6)</li>
-        </ul>
-      </section>
+      <OnCallSchedulingCard
+        patientId={patientId}
+        patientName={patient ? patientDisplayName(patient) : undefined}
+      />
+
+      <LegacyNavCard
+        patientName={patient ? patientDisplayName(patient) : undefined}
+      />
     </Shell>
   );
 }
@@ -168,11 +172,4 @@ const cardsGrid: CSSProperties = {
   display: "grid",
   gap: 12,
   gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-};
-
-const comingSoon: CSSProperties = {
-  padding: 12,
-  border: "1px dashed #c5cdd6",
-  borderRadius: 8,
-  background: "#fafbfc",
 };
