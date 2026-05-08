@@ -73,7 +73,7 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
     }
   };
 
-  const calendarUrl = `${OPENEMR_BASE}/interface/main/calendar/index.php`;
+  const calendarUrl = `${OPENEMR_BASE}/interface/main/calendar/index.php?site=${OPENEMR_SITE}`;
 
   return (
     <section style={shell}>
@@ -150,6 +150,9 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
 }
 
 const OPENEMR_BASE = "https://clinical-copilot-4kwb.onrender.com";
+const OPENEMR_SITE =
+  (import.meta as { env?: { VITE_OPENEMR_SITE?: string } }).env
+    ?.VITE_OPENEMR_SITE || "default";
 
 const shell: CSSProperties = {
   border: "1px solid #d9dee5",

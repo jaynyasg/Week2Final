@@ -18,23 +18,23 @@ export function LegacyNavCard({ patientName }: Props): JSX.Element {
   const links: Array<{ label: string; href: string; note?: string }> = [
     {
       label: "Open OpenEMR main screen",
-      href: `${OPENEMR_BASE}/interface/main/main_screen.php`,
+      href: `${OPENEMR_BASE}/interface/main/main_screen.php?site=${OPENEMR_SITE}`,
       note: patientName
         ? `Then search for "${patientName}" in the patient finder.`
         : "Then pick the patient from the finder.",
     },
     {
       label: "Patient finder (dynamic)",
-      href: `${OPENEMR_BASE}/interface/main/finder/dynamic_finder.php`,
+      href: `${OPENEMR_BASE}/interface/main/finder/dynamic_finder.php?site=${OPENEMR_SITE}`,
     },
     {
       label: "Calendar / scheduling",
-      href: `${OPENEMR_BASE}/interface/main/calendar/index.php`,
+      href: `${OPENEMR_BASE}/interface/main/calendar/index.php?site=${OPENEMR_SITE}`,
       note: "Use to create on-call appointments (F1 handoff target — see U5).",
     },
     {
       label: "Administration",
-      href: `${OPENEMR_BASE}/interface/main/main_info.php`,
+      href: `${OPENEMR_BASE}/interface/main/main_info.php?site=${OPENEMR_SITE}`,
     },
   ];
 
@@ -67,6 +67,9 @@ export function LegacyNavCard({ patientName }: Props): JSX.Element {
 }
 
 const OPENEMR_BASE = "https://clinical-copilot-4kwb.onrender.com";
+const OPENEMR_SITE =
+  (import.meta as { env?: { VITE_OPENEMR_SITE?: string } }).env
+    ?.VITE_OPENEMR_SITE || "default";
 
 const shell: CSSProperties = {
   border: "1px solid #d9dee5",
