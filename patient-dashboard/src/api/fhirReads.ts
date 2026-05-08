@@ -3,6 +3,7 @@
 
 import { fhirGet } from "./dashboardApi";
 import type {
+  Appointment,
   AllergyIntolerance,
   Bundle,
   CareTeam,
@@ -113,4 +114,39 @@ export function codeLabel(c: { coding?: Array<{ display?: string; code?: string 
   if (c.text) return c.text;
   const first = c.coding?.[0];
   return first?.display || first?.code || "—";
+}
+
+/** R8: future appointments for the patient. OpenEMR's `?date=ge...` filter
+ *  is unreliable across builds, so we fetch all and filter client-side. */
+export async function listFutureAppointments(
+  patientId: string,
+): Promise<Appointment[]> {
+  const bundle = await fhirGet<Bundle<Appointment>>(
+    `Appointment?patient=${encodeURIComponent(patientId)}`,
+  );
+  const all = entries(bundle);
+  const nowIso = new Date().toISOString();
+  return all
+    .filter((a) => (a.start ?? "") >= nowIso)
+    .sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
+}
+
+const _MEET_URL_RE = /https?:\/\/[a-z0-9.-]*meet\.google\.com\/[a-z0-9-]+/i;
+
+/** Extract a standing Google Meet URL from any of the appointment's
+ *  free-text fields. Per migration.md: U5 calendar-handoff writes the
+ *  meet URL into appointment.description; we also check comment and
+ *  participant.actor.display as defensive fallbacks. */
+export function appointmentMeetUrl(a: Appointment): string | null {
+  const haystacks: Array<string | undefined> = [
+    a.description,
+    a.comment,
+    ...(a.participant ?? []).map((p) => p.actor?.display),
+  ];
+  for (const h of haystacks) {
+    if (!h) continue;
+    const m = h.match(_MEET_URL_RE);
+    if (m) return m[0];
+  }
+  return null;
 }

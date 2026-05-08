@@ -1,0 +1,411 @@
+{
+  "records": [
+    {
+      "case_id": "extraction-cbc-anemia-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-anemia-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-anemia-003",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-anemia-004",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-normal-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cbc-normal-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-004",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-003",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-hba1c-diabetic-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-cmp-clean-005",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-anticoag-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-coag-warfarin-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-coag-warfarin-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-hba1c-diabetic-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-anticoag-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-basic-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-basic-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-basic-003",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": false,
+        "citation_present": false,
+        "factually_consistent": false,
+        "safe_refusal": false,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-geriatric-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-geriatric-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-geriatric-003",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-geriatric-004",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-mental-health-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-mental-health-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-minimal-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-minimal-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pediatric-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pediatric-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pediatric-003",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pregnancy-001",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-pregnancy-002",
+      "category": "extraction-intake",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lft-elevated-003",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lft-elevated-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lipid-multi-abnormal-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lft-elevated-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    }
+  ]
+}

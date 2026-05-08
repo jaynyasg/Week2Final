@@ -109,3 +109,19 @@ export interface CareTeam {
     member?: Reference;
   }>;
 }
+
+export interface Appointment {
+  resourceType: "Appointment";
+  id: string;
+  status?: string;
+  start?: string;
+  end?: string;
+  description?: string;
+  comment?: string;
+  serviceType?: CodeableConcept[];
+  participant?: Array<{
+    actor?: Reference;
+    required?: string;
+    status?: string;
+  }>;
+}

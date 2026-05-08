@@ -10,6 +10,7 @@ import { ConditionsCard } from "./components/cards/ConditionsCard";
 import { MedicationsCard } from "./components/cards/MedicationsCard";
 import { PrescriptionsCard } from "./components/cards/PrescriptionsCard";
 import { CareTeamCard } from "./components/cards/CareTeamCard";
+import { UpcomingAppointmentsCard } from "./components/cards/UpcomingAppointmentsCard";
 
 type AuthState =
   | { status: "loading" }
@@ -103,12 +104,12 @@ export function App(): JSX.Element {
         <MedicationsCard patientId={patientId} />
         <PrescriptionsCard patientId={patientId} />
         <CareTeamCard patientId={patientId} />
+        <UpcomingAppointmentsCard patientId={patientId} />
       </section>
 
       <section style={comingSoon}>
         <h3 style={{ margin: "0 0 8px", fontSize: "1em" }}>Upcoming work</h3>
         <ul style={{ margin: 0, paddingLeft: 18, color: "#555", fontSize: "0.9em" }}>
-          <li>Upcoming Appointments + standing Meet (R8, U4)</li>
           <li>Hourly on-call scheduling - guided handoff to legacy OpenEMR (F1, U5)</li>
           <li>Hybrid nav: deep-link into legacy OpenEMR chart screens (R12, U6)</li>
         </ul>
