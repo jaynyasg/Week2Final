@@ -1,12 +1,36 @@
 <?php
 /**
- * Co-Pilot appointment proxy. Server-side one-click appointment creation
- * for the F1 SPA flow. See migration.md "Calendar handoff".
+ * Co-Pilot appointment proxy.
+ *
+ * Server-side one-click appointment creation for the F1 SPA on-call
+ * scheduling flow. Bypasses OpenEMR's add_edit_event.php form (which has
+ * cross-origin CSRF + per-build URL pre-fill quirks) by inserting directly
+ * into openemr_postcalendar_events using the legacy PHP session for auth.
+ *
+ * Usage (GET):
+ *
+ *   /interface/copilot_appointment_proxy.php
+ *     ?site=default
+ *     &date=YYYY-MM-DD
+ *     &startime=HH:MM                 (local, naïve — matches pc_startTime convention)
+ *     &duration=3600                  (seconds; default 3600 = 1 hour)
+ *     &fhir_patient_id=<UUID>         (mapped → openemr.patient_data.pid)
+ *     &description=<URL-encoded text> (becomes pc_hometext / Comments)
+ *     &title=<URL-encoded text>       (becomes pc_title; default "On-Call Video Visit")
+ *
+ * Auth: requires an active OpenEMR PHP session ($_SESSION['authUser']).
+ * Security: GET write, mitigated by (a) session auth, (b) Referer allow-list
+ * (lenient on empty Referer), (c) per-row audit log via SystemLogger.
+ *
+ * On success, renders an HTML confirmation page. Clinician views the booked
+ * appointment in their already-open OpenEMR tab (Calendar tab → booked date)
+ * — see migration.md "Calendar handoff" for the documented hybrid workflow.
+ *
+ * Owned by the F1 ambitious-track flow.
  */
 
 require_once __DIR__ . "/globals.php";
 
-use OpenEMR\Common\Csrf\CsrfUtils;
 use OpenEMR\Common\Logging\SystemLogger;
 use OpenEMR\Common\Uuid\UuidRegistry;
 
@@ -54,7 +78,7 @@ if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     http_response_code(400); echo "Invalid FHIR uuid"; exit;
 }
 
-// 4. UUID → pid + display name
+// 4. UUID → pid + display name (with Synthea digit-strip)
 $uuidBytes = UuidRegistry::uuidToBytes($fhirPatientId);
 $pidRow = sqlQuery("SELECT pid FROM patient_data WHERE uuid = ? LIMIT 1", [$uuidBytes]);
 if (!$pidRow || empty($pidRow['pid'])) {
@@ -68,19 +92,16 @@ $patientDisplay = trim(
 );
 if ($patientDisplay === '') { $patientDisplay = "Patient #" . $pid; }
 
-// 5. Compute end time
+// 5. Compute end time (also local-naïve)
 $startTimeFull = $startime . ':00';
 $startSecs = (int)substr($startime, 0, 2) * 3600 + (int)substr($startime, 3, 2) * 60;
 $endSecs   = $startSecs + $duration;
 $endTime   = sprintf('%02d:%02d:00', intdiv($endSecs, 3600), intdiv($endSecs % 3600, 60));
 $providerId = (int)($_SESSION['authUserID'] ?? 1);
 
-// 6. INSERT
-//    pc_catid=5 (Office Visit) — universal default.
-//    pc_apptstatus='P' (Pending) — explicit appointment status.
-//    pc_eventstatus=1 (active) — without this the calendar may treat the row
-//      as soft-deleted/hidden depending on build.
-//    pc_sharing=1 — visible to other clinicians who have access to the patient.
+// 6. INSERT.
+//    pc_catid=5 (Office Visit), pc_apptstatus='P' (Pending),
+//    pc_eventstatus=1 (active — not soft-deleted), pc_sharing=1 (visible).
 $insertSql = "
     INSERT INTO openemr_postcalendar_events (
         pc_catid, pc_aid, pc_pid, pc_title,
@@ -99,27 +120,8 @@ $eid = sqlInsert($insertSql, [
 (new SystemLogger())->info('CopilotAppointmentProxy: created appointment',
     ['eid' => $eid, 'pid' => $pid, 'aid' => $providerId, 'date' => $date]);
 
-// Read inserted row back, including all columns we care about for diagnosis
-$verifyRow = sqlQuery(
-    "SELECT * FROM openemr_postcalendar_events WHERE pc_eid = ? LIMIT 1",
-    [$eid]
-);
-
-// Diagnostic: fetch any OTHER appointment in the table (e.g. Synthea-seeded
-// or manually-created) for side-by-side schema comparison
-$compareRow = sqlQuery(
-    "SELECT * FROM openemr_postcalendar_events
-     WHERE pc_eid != ? ORDER BY pc_eid DESC LIMIT 1",
-    [$eid]
-);
-
-// 7. Three candidate calendar URLs
-$siteId = $_SESSION['site_id'];
-try { $tabToken = CsrfUtils::collectCsrfToken(); } catch (\Throwable $e) { $tabToken = ''; }
-$privKey = $_SESSION['csrf_private_key'] ?? '';
-$calendarDirectUrl = '/interface/main/calendar/index.php?site=' . urlencode($siteId)
-    . '&pc_dateview=' . urlencode($date);
-$tabsUrl = '/interface/main/tabs/main.php?token_main=' . urlencode($tabToken) . '&site=' . urlencode($siteId);
+// Format the local time for display (12-hour)
+$startDisplay = date('g:i A', strtotime($startime));
 
 http_response_code(200);
 header('Content-Type: text/html; charset=utf-8');
@@ -130,7 +132,7 @@ header('Content-Type: text/html; charset=utf-8');
   <meta charset="utf-8">
   <title>Appointment Created — Clinical Co-Pilot</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 32px auto;
+    body { font-family: system-ui, sans-serif; max-width: 560px; margin: 32px auto;
            padding: 0 16px; color: #222; line-height: 1.5; }
     h1 { color: #1a73e8; margin-top: 0; }
     .ok { color: #1e7e34; font-size: 1.2em; }
@@ -139,52 +141,36 @@ header('Content-Type: text/html; charset=utf-8');
     .card dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
     .card dt { color: #555; }
     .card dd { margin: 0; font-weight: 500; }
-    .card pre { font-size: 0.78em; overflow-x: auto; margin: 8px 0; padding: 8px;
-                background: #fff; border: 1px solid #e0e3e8; border-radius: 4px; }
+    .next-steps { font-size: 0.9em; color: #444; }
+    .next-steps strong { color: #222; }
     .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
     .links a { padding: 8px 14px; background: #1a73e8; color: #fff; text-decoration: none;
                border-radius: 4px; font-size: 0.95em; }
-    .links a.secondary { background: #fff; color: #1a73e8; border: 1px solid #1a73e8; }
-    .note { font-size: 0.85em; color: #666; margin-top: 16px; }
-    .diff { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .diff > div { font-size: 0.78em; }
-    .diff h4 { margin: 0 0 6px; font-size: 0.85em; color: #555; }
   </style>
 </head>
 <body>
   <h1>✓ Appointment created</h1>
   <p class="ok">The on-call video visit has been written to OpenEMR.</p>
+
   <div class="card">
     <dl>
       <dt>Patient</dt><dd><?= htmlspecialchars($patientDisplay) ?></dd>
       <dt>Title</dt><dd><?= htmlspecialchars($title) ?></dd>
       <dt>Date</dt><dd><?= htmlspecialchars($date) ?></dd>
-      <dt>Start time (UTC)</dt><dd><?= htmlspecialchars($startime) ?></dd>
+      <dt>Start time</dt><dd><?= htmlspecialchars($startDisplay) ?></dd>
       <dt>Event id</dt><dd><?= htmlspecialchars((string)$eid) ?></dd>
     </dl>
   </div>
 
-  <details class="card">
-    <summary style="cursor: pointer; color: #555;">DB row comparison (debug)</summary>
-    <div class="diff">
-      <div>
-        <h4>Our row (eid <?= $eid ?>)</h4>
-        <pre><?= htmlspecialchars(print_r($verifyRow, true)) ?></pre>
-      </div>
-      <div>
-        <h4>Compare row (most recent existing)</h4>
-        <pre><?= htmlspecialchars(print_r($compareRow, true)) ?></pre>
-      </div>
-    </div>
-    <p class="note">Field-by-field comparison reveals which columns differ
-    between our INSERT and OpenEMR's own form-saved appointments. Any column
-    with different values may be why the calendar UI filters out our row.</p>
-  </details>
+  <p class="next-steps">
+    <strong>Next:</strong> close this tab. The appointment is now visible
+    in the SPA's <em>Upcoming Appointments</em> card and in OpenEMR's
+    <em>Calendar</em> tab (in your existing OpenEMR session — switch to that
+    tab and navigate to <?= htmlspecialchars($date) ?>).
+  </p>
 
   <div class="links">
-    <a href="<?= htmlspecialchars($calendarDirectUrl) ?>">Open Calendar (direct) →</a>
-    <a class="secondary" href="<?= htmlspecialchars($tabsUrl) ?>">Try Tabs UI →</a>
-    <a class="secondary" href="javascript:window.close();">Close this tab</a>
+    <a href="javascript:window.close();">Close this tab</a>
   </div>
 </body>
 </html>
