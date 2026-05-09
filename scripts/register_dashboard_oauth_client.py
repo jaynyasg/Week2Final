@@ -57,6 +57,7 @@ def main() -> int:
 
     payload = {
         "application_type": "web",
+        "client_type": "confidential",
         "redirect_uris": redirects,
         "post_logout_redirect_uris": redirects,
         "client_name": name,
