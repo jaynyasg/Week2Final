@@ -18,13 +18,13 @@ interface Props {
  *  the slot/provider/Meet context, then opens legacy OpenEMR's new-appointment
  *  form (add_edit_event.php) with date+startime pre-filled. The Meet-URL
  *  description is auto-copied to the clipboard so the clinician pastes it
- *  into the Description field with a single keystroke. The clinician confirms
- *  the appointment in legacy UI; resulting record lives authoritatively in
- *  OpenEMR's database (R4: no shadow store), discoverable via the same FHIR
- *  Appointment search the dashboard's UpcomingAppointmentsCard uses (R8).
+ *  into the Description field with a single keystroke.
  *
- *  AE1 honest framing: appointment is created in OpenEMR via legacy UI, not
- *  via SPA API call. Documented in migration.md "Ambitious calendar handoff".
+ *  Session prereq (R15 honest-limit): the deep-link strips its query params
+ *  through OpenEMR's auth-redirect chain when the legacy PHP session isn't
+ *  primed. The card surfaces a one-time "Sign into OpenEMR" link for the
+ *  clinician to click first; after that, the main CTA's date/startime params
+ *  survive the round-trip. Documented in migration.md "Hybrid navigation".
  */
 export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Element {
   const today = new Date();
@@ -99,11 +99,22 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
       <h3 style={titleStyle}>Schedule On-Call Video Visit (F1)</h3>
       <p style={note}>
         Hourly slot, standing Google Meet, on-call provider per R1–R4.
-        Per ADR-006 this build blocks API writes; clicking{" "}
-        <strong>Create On-Call Appointment</strong> opens OpenEMR's
-        new-appointment form with date/time pre-filled and auto-copies the
-        Meet-URL description to your clipboard — paste into the Description
-        field, pick the patient, and save (R4: no shadow store).
+        Per ADR-006 this build blocks API writes; the final scheduling step
+        is a guided handoff to OpenEMR's legacy calendar (R4: no shadow store).
+      </p>
+      <p style={prereqNote}>
+        <strong>Prereq once per session:</strong>{" "}
+        <a
+          href={LEGACY_LOGIN_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={inlineLink}
+        >
+          Sign into OpenEMR ↗
+        </a>
+        {" "}so the legacy PHP session has <code>site_id</code> + auth.
+        Without this, OpenEMR's auth-redirect strips the date/startime params
+        from the deep-link below.
       </p>
 
       <div style={form}>
@@ -176,6 +187,7 @@ const OPENEMR_BASE = "https://clinical-copilot-4kwb.onrender.com";
 const OPENEMR_SITE =
   (import.meta as { env?: { VITE_OPENEMR_SITE?: string } }).env
     ?.VITE_OPENEMR_SITE || "default";
+const LEGACY_LOGIN_URL = `${OPENEMR_BASE}/interface/login/login.php?site=${OPENEMR_SITE}`;
 
 const shell: CSSProperties = {
   border: "1px solid #d9dee5",
@@ -189,6 +201,21 @@ const shell: CSSProperties = {
 
 const titleStyle: CSSProperties = { margin: 0, fontSize: "1em", color: "#333" };
 const note: CSSProperties = { margin: 0, fontSize: "0.85em", color: "#666", lineHeight: 1.4 };
+const prereqNote: CSSProperties = {
+  margin: 0,
+  padding: "6px 10px",
+  fontSize: "0.85em",
+  color: "#5b3a1a",
+  background: "#fff8e1",
+  border: "1px solid #f5d893",
+  borderRadius: 6,
+  lineHeight: 1.4,
+};
+const inlineLink: CSSProperties = {
+  color: "#1a73e8",
+  textDecoration: "underline",
+  fontWeight: 600,
+};
 
 const form: CSSProperties = {
   display: "grid",
