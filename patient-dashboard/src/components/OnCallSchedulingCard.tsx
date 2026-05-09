@@ -2,39 +2,18 @@ import type { CSSProperties } from "react";
 import { useMemo, useState } from "react";
 
 interface Props {
-  /** Currently-selected patient name; shown in handoff instructions. */
   patientName?: string;
   patientId?: string | null;
 }
 
 /** R1 / R2 / R3 / R4 / F1 — Ambitious challenge: schedule an on-call video
- *  visit with a standing Google Meet URL.
+ *  visit with a standing Google Meet URL. Server-side one-click proxy at
+ *  /interface/copilot_appointment_proxy.php (deploy/copilot_appointment_proxy.php
+ *  baked into the OpenEMR Docker image). See migration.md "Calendar handoff".
  *
- *  ADR-006 2026-05-06 amendment: this OpenEMR build blocks all FHIR + Standard
- *  API writes (system/*.write rejected at token endpoint, FHIR POST 404,
- *  password grant disabled). So the SPA can't create the appointment via the
- *  public FHIR API.
- *
- *  Implemented as **one-click server-side proxy** per migration.md plan §U5:
- *  the SPA opens /interface/copilot_appointment_proxy.php (baked into the
- *  OpenEMR Docker image via deploy/Dockerfile.fly + deploy/copilot_appointment_proxy.php).
- *  That PHP endpoint:
- *    1. Validates the legacy PHP session (auth gate).
- *    2. Allow-lists the Referer to the SPA origin (CSRF mitigation).
- *    3. Translates FHIR Patient.id UUID → openemr.patient_data.pid.
- *    4. INSERTs into openemr_postcalendar_events using the same schema as
- *       OpenEMR's add_edit_event.php form save.
- *    5. Redirects to OpenEMR's main screen so the clinician sees the
- *       newly-created appointment.
- *
- *  The clinician clicks once. No form to fill, no Save button, no manual
- *  patient picker. R4 still satisfied: appointment lives authoritatively in
- *  OpenEMR's database (no shadow store), discoverable via the same FHIR
- *  Appointment search the dashboard's UpcomingAppointmentsCard uses (R8).
- *
- *  Session prereq (R15 honest-limit): the user must be signed into OpenEMR's
- *  legacy session at least once per browser session. The card surfaces a
- *  one-time "Sign into OpenEMR" link.
+ *  Timezone handling: user picks date+hour in LOCAL time, but OpenEMR's
+ *  FHIR Appointment.start is emitted with a "Z" UTC suffix. So we convert
+ *  local → UTC before storing.
  */
 export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Element {
   const today = new Date();
@@ -85,24 +64,18 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
     }
   };
 
-  // Build the proxy URL. The proxy creates the appointment server-side and
-  // returns a confirmation page — one-click booking, no form to fill.
-  //
-  // Timezone handling: the user picks date+hour in their LOCAL timezone, but
-  // OpenEMR's FHIR Appointment.start is emitted with a "Z" UTC suffix. So
-  // we must store UTC in the DB. Convert local input → UTC ISO → pass UTC
-  // date + time to the proxy. Round-trip:
+  // Build the proxy URL. Convert user's local datetime → UTC for storage.
+  // Round-trip:
   //   user picks 10:00 CDT → JS Date local → toISOString = "...T15:00:00Z"
   //   → proxy stores eventDate=YYYY-MM-DD, startTime="15:00:00" (UTC)
   //   → OpenEMR FHIR emits Appointment.start = "...T15:00:00Z"
   //   → browser displays as 10:00 AM in user's local time. Correct.
   const proxyUrl = useMemo(() => {
     if (!patientId) return null;
-    // Local datetime → UTC components for storage
     const localStart = new Date(`${date}T${String(hour).padStart(2, "0")}:00:00`);
     const utcIso = localStart.toISOString();
-    const utcDate = utcIso.slice(0, 10);          // YYYY-MM-DD
-    const utcStartTime = utcIso.slice(11, 16);    // HH:MM
+    const utcDate = utcIso.slice(0, 10);
+    const utcStartTime = utcIso.slice(11, 16);
     const description = `On-call video visit. Join: ${meetUrl}`;
     const params = new URLSearchParams({
       site: OPENEMR_SITE,
@@ -116,9 +89,6 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
     return `${OPENEMR_BASE}/interface/copilot_appointment_proxy.php?${params.toString()}`;
   }, [date, hour, meetUrl, patientId]);
 
-  // Fallback URL (no patient selected) — opens the legacy form so the user
-  // can pick a patient manually. Form-based handoff is still honored as a
-  // graceful degradation if the proxy is unavailable.
   const fallbackUrl = useMemo(() => {
     const startTimeStr = `${String(hour).padStart(2, "0")}:00`;
     const params = new URLSearchParams({
@@ -218,7 +188,7 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
           <a
             href={fallbackUrl}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
             style={primaryBtnDisabled}
             title="Pick a patient first to enable one-click create"
           >
@@ -245,7 +215,6 @@ const shell: CSSProperties = {
   flexDirection: "column",
   gap: 10,
 };
-
 const titleStyle: CSSProperties = { margin: 0, fontSize: "1em", color: "#333" };
 const note: CSSProperties = { margin: 0, fontSize: "0.85em", color: "#666", lineHeight: 1.4 };
 const prereqNote: CSSProperties = {
@@ -263,13 +232,11 @@ const inlineLink: CSSProperties = {
   textDecoration: "underline",
   fontWeight: 600,
 };
-
 const form: CSSProperties = {
   display: "grid",
   gap: 8,
   gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
 };
-
 const field: CSSProperties = { display: "flex", flexDirection: "column", gap: 2 };
 const fieldLabel: CSSProperties = { fontSize: "0.8em", color: "#555" };
 const input: CSSProperties = {
@@ -278,7 +245,6 @@ const input: CSSProperties = {
   border: "1px solid #ccc",
   fontSize: "0.9em",
 };
-
 const meetBox: CSSProperties = {
   padding: 8,
   background: "#f7f9fc",
@@ -287,9 +253,43 @@ const meetBox: CSSProperties = {
 };
 const meetLabel: CSSProperties = { fontSize: "0.8em", color: "#555", marginBottom: 2 };
 const meetLink: CSSProperties = { color: "#1a73e8", fontSize: "0.9em", wordBreak: "break-all" };
-
 const details: CSSProperties = { fontSize: "0.85em" };
 const detailsSummary: CSSProperties = { cursor: "pointer", color: "#555" };
 const pre: CSSProperties = {
   margin: "6px 0 0",
-  padding
+  padding: 8,
+  background: "#f5f6f8",
+  border: "1px solid #e0e3e8",
+  borderRadius: 4,
+  fontSize: "0.8em",
+  whiteSpace: "pre-wrap",
+  wordBreak: "break-all",
+};
+const btnRow: CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap" };
+const copyBtn: CSSProperties = {
+  padding: "6px 12px",
+  background: "#fff",
+  border: "1px solid #ccc",
+  borderRadius: 4,
+  cursor: "pointer",
+  fontSize: "0.9em",
+};
+const primaryBtn: CSSProperties = {
+  padding: "6px 12px",
+  background: "#1a73e8",
+  color: "#fff",
+  borderRadius: 4,
+  textDecoration: "none",
+  fontSize: "0.9em",
+  fontWeight: 500,
+};
+const primaryBtnDisabled: CSSProperties = {
+  padding: "6px 12px",
+  background: "#9ca3af",
+  color: "#fff",
+  borderRadius: 4,
+  textDecoration: "none",
+  fontSize: "0.9em",
+  fontWeight: 500,
+  cursor: "not-allowed",
+};
