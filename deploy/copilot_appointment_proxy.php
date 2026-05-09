@@ -1,9 +1,7 @@
 <?php
-
 /**
- * Co-Pilot appointment proxy.
- * Server-side one-click appointment creation for the F1 SPA flow.
- * See migration.md "Calendar handoff" for context.
+ * Co-Pilot appointment proxy. Server-side one-click appointment creation
+ * for the F1 SPA flow. See migration.md "Calendar handoff".
  */
 
 require_once __DIR__ . "/globals.php";
@@ -14,8 +12,7 @@ use OpenEMR\Common\Uuid\UuidRegistry;
 
 // 1. Auth gate
 if (empty($_SESSION['authUser']) || empty($_SESSION['site_id'])) {
-    $loginUrl = '/interface/login/login.php?site=' . urlencode($_GET['site'] ?? 'default');
-    header("Location: " . $loginUrl);
+    header("Location: /interface/login/login.php?site=" . urlencode($_GET['site'] ?? 'default'));
     exit;
 }
 
@@ -50,45 +47,26 @@ $fhirPatientId = trim($_GET['fhir_patient_id'] ?? '');
 $description   = $_GET['description'] ?? '';
 $title         = trim($_GET['title'] ?? 'On-Call Video Visit');
 
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-    http_response_code(400);
-    echo "Invalid date format. Expected YYYY-MM-DD; got: " . htmlspecialchars($date);
-    exit;
-}
-if (!preg_match('/^\d{2}:\d{2}$/', $startime)) {
-    http_response_code(400);
-    echo "Invalid startime. Expected HH:MM; got: " . htmlspecialchars($startime);
-    exit;
-}
-if ($duration < 300 || $duration > 86400) {
-    http_response_code(400);
-    echo "Invalid duration. Expected 300..86400 seconds; got: $duration";
-    exit;
-}
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { http_response_code(400); echo "Invalid date"; exit; }
+if (!preg_match('/^\d{2}:\d{2}$/', $startime)) { http_response_code(400); echo "Invalid time"; exit; }
+if ($duration < 300 || $duration > 86400) { http_response_code(400); echo "Invalid duration"; exit; }
 if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $fhirPatientId)) {
-    http_response_code(400);
-    echo "Invalid FHIR patient id (expected UUID); got: " . htmlspecialchars($fhirPatientId);
-    exit;
+    http_response_code(400); echo "Invalid FHIR uuid"; exit;
 }
 
-// 4. UUID → pid
+// 4. UUID → pid + name
 $uuidBytes = UuidRegistry::uuidToBytes($fhirPatientId);
 $pidRow = sqlQuery("SELECT pid FROM patient_data WHERE uuid = ? LIMIT 1", [$uuidBytes]);
 if (!$pidRow || empty($pidRow['pid'])) {
-    http_response_code(404);
-    echo "Patient not found in OpenEMR. FHIR UUID: " . htmlspecialchars($fhirPatientId);
-    exit;
+    http_response_code(404); echo "Patient not found"; exit;
 }
 $pid = (int)$pidRow['pid'];
-
 $nameRow = sqlQuery("SELECT fname, lname FROM patient_data WHERE pid = ? LIMIT 1", [$pid]);
 $patientDisplay = trim(
     preg_replace('/\d+$/', '', trim($nameRow['fname'] ?? '')) . ' ' .
     preg_replace('/\d+$/', '', trim($nameRow['lname'] ?? ''))
 );
-if ($patientDisplay === '') {
-    $patientDisplay = "Patient #" . $pid;
-}
+if ($patientDisplay === '') { $patientDisplay = "Patient #" . $pid; }
 
 // 5. Compute end time
 $startTimeFull = $startime . ':00';
@@ -106,26 +84,15 @@ $insertSql = "
         pc_startTime, pc_endTime, pc_alldayevent,
         pc_hometext, pc_apptstatus,
         pc_facility, pc_billing_location, pc_room
-    ) VALUES (
-        5, ?, ?, ?,
-        ?, ?, ?,
-        0, '', 0,
-        ?, ?, 0,
-        ?, 'P',
-        1, 1, ''
-    )
+    ) VALUES (5, ?, ?, ?, ?, ?, ?, 0, '', 0, ?, ?, 0, ?, 'P', 1, 1, '')
 ";
 $eid = sqlInsert($insertSql, [
     $providerId, $pid, $title, $date, $date, $duration,
     $startTimeFull, $endTime, $description,
 ]);
+(new SystemLogger())->info('CopilotAppointmentProxy: created appointment',
+    ['eid' => $eid, 'pid' => $pid, 'aid' => $providerId, 'date' => $date]);
 
-(new SystemLogger())->info(
-    'CopilotAppointmentProxy: created appointment',
-    ['eid' => $eid, 'pid' => $pid, 'aid' => $providerId, 'date' => $date]
-);
-
-// Read inserted row back for verification
 $verifyRow = sqlQuery(
     "SELECT pc_eid, pc_catid, pc_aid, pc_pid, pc_title, pc_eventDate,
             pc_startTime, pc_endTime, pc_apptstatus, pc_facility, pc_hometext
@@ -133,41 +100,25 @@ $verifyRow = sqlQuery(
     [$eid]
 );
 
-// 7. Resolve token_main from session.
-//    OpenEMR builds vary in which session key holds the tabs UI token.
-//    Try modern key, older key, then CsrfUtils as fallback.
+// 7. Three candidate URLs — different entry points have different auth checks.
+//    The user can try them in order; whichever doesn't bounce to login is the
+//    right one for this build.
 $siteId = $_SESSION['site_id'];
-$tabToken = $_SESSION['main_token'] ?? $_SESSION['token_main'] ?? '';
-$tabTokenSource = '';
-if ($tabToken !== '') {
-    $tabTokenSource = isset($_SESSION['main_token']) ? 'main_token' : 'token_main';
-} else {
-    try {
-        $tabToken = CsrfUtils::collectCsrfToken();
-        if ($tabToken !== '') $tabTokenSource = 'CsrfUtils';
-    } catch (\Throwable $e) {
-        $tabToken = '';
-    }
-}
-if ($tabTokenSource === '') $tabTokenSource = '(none)';
+try { $tabToken = CsrfUtils::collectCsrfToken(); } catch (\Throwable $e) { $tabToken = ''; }
+$privKey = $_SESSION['csrf_private_key'] ?? '';
 
-if ($tabToken !== '') {
-    $openCalendarUrl = '/interface/main/tabs/main.php?token_main='
-        . urlencode($tabToken) . '&site=' . urlencode($siteId);
-} else {
-    $openCalendarUrl = '/interface/login/login.php?site=' . urlencode($siteId);
-}
+// Direct calendar (no token_main check) — most likely to work
+$calendarDirectUrl = '/interface/main/calendar/index.php?site=' . urlencode($siteId)
+    . '&pc_dateview=' . urlencode($date);
+// Tabs UI with CsrfUtils token
+$tabsUrl = '/interface/main/tabs/main.php?token_main='
+    . urlencode($tabToken) . '&site=' . urlencode($siteId);
+// Tabs UI with raw csrf_private_key (some builds use it directly)
+$tabsRawUrl = '/interface/main/tabs/main.php?token_main='
+    . urlencode($privKey) . '&site=' . urlencode($siteId);
 
-// Diagnostic: which session keys exist? (keys only, values may be sensitive)
 $sessionKeys = array_keys($_SESSION);
 sort($sessionKeys);
-
-$displayDate    = htmlspecialchars($date);
-$displayTime    = htmlspecialchars($startime);
-$displayPatient = htmlspecialchars($patientDisplay);
-$displayTitle   = htmlspecialchars($title);
-$displayEid     = htmlspecialchars((string)$eid);
-$displayCalUrl  = htmlspecialchars($openCalendarUrl);
 
 http_response_code(200);
 header('Content-Type: text/html; charset=utf-8');
@@ -201,30 +152,32 @@ header('Content-Type: text/html; charset=utf-8');
   <p class="ok">The on-call video visit has been written to OpenEMR.</p>
   <div class="card">
     <dl>
-      <dt>Patient</dt><dd><?= $displayPatient ?></dd>
-      <dt>Title</dt><dd><?= $displayTitle ?></dd>
-      <dt>Date</dt><dd><?= $displayDate ?></dd>
-      <dt>Start time</dt><dd><?= $displayTime ?></dd>
-      <dt>Event id</dt><dd><?= $displayEid ?></dd>
+      <dt>Patient</dt><dd><?= htmlspecialchars($patientDisplay) ?></dd>
+      <dt>Title</dt><dd><?= htmlspecialchars($title) ?></dd>
+      <dt>Date</dt><dd><?= htmlspecialchars($date) ?></dd>
+      <dt>Start time</dt><dd><?= htmlspecialchars($startime) ?></dd>
+      <dt>Event id</dt><dd><?= htmlspecialchars((string)$eid) ?></dd>
     </dl>
   </div>
 
   <details class="card">
     <summary style="cursor: pointer; color: #555;">DB row verification (debug)</summary>
     <pre><?= htmlspecialchars(print_r($verifyRow, true)) ?></pre>
-    <p><strong>token_main source:</strong> <?= htmlspecialchars($tabTokenSource) ?>
-       (length: <?= strlen($tabToken) ?>)</p>
-    <p><strong>$_SESSION keys present:</strong></p>
+    <p><strong>tabToken (CsrfUtils):</strong> length <?= strlen($tabToken) ?></p>
+    <p><strong>privKey (csrf_private_key):</strong> length <?= strlen($privKey) ?></p>
+    <p><strong>$_SESSION keys:</strong></p>
     <pre><?= htmlspecialchars(implode("\n", $sessionKeys)) ?></pre>
   </details>
 
   <p class="note">
-    The appointment is in OpenEMR's <code>openemr_postcalendar_events</code>
-    table (row id <?= $displayEid ?>). The link below carries a token_main
-    derived from your session.
+    Three candidate links — try each in order. Whichever doesn't bounce to
+    the login form is the right entry-point for this OpenEMR build. The
+    others go away in the next deploy.
   </p>
   <div class="links">
-    <a href="<?= $displayCalUrl ?>">Open OpenEMR Calendar →</a>
+    <a href="<?= htmlspecialchars($calendarDirectUrl) ?>">Open Calendar (direct) →</a>
+    <a class="secondary" href="<?= htmlspecialchars($tabsUrl) ?>">Try Tabs (CsrfUtils) →</a>
+    <a class="secondary" href="<?= htmlspecialchars($tabsRawUrl) ?>">Try Tabs (raw key) →</a>
     <a class="secondary" href="javascript:window.close();">Close this tab</a>
   </div>
 </body>
