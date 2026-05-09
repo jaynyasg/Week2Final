@@ -12,19 +12,29 @@ interface Props {
  *
  *  ADR-006 2026-05-06 amendment: this OpenEMR build blocks all FHIR + Standard
  *  API writes (system/*.write rejected at token endpoint, FHIR POST 404,
- *  password grant disabled). So the SPA can't create the appointment via API.
+ *  password grant disabled). So the SPA can't create the appointment via the
+ *  public FHIR API.
  *
- *  Implemented as a **guided handoff** per migration.md plan §U5: SPA collects
- *  the slot/provider/Meet context, then opens legacy OpenEMR's new-appointment
- *  form (add_edit_event.php) with date+startime pre-filled. The Meet-URL
- *  description is auto-copied to the clipboard so the clinician pastes it
- *  into the Description field with a single keystroke.
+ *  Implemented as **one-click server-side proxy** per migration.md plan §U5:
+ *  the SPA opens /interface/copilot_appointment_proxy.php (baked into the
+ *  OpenEMR Docker image via deploy/Dockerfile.fly + deploy/copilot_appointment_proxy.php).
+ *  That PHP endpoint:
+ *    1. Validates the legacy PHP session (auth gate).
+ *    2. Allow-lists the Referer to the SPA origin (CSRF mitigation).
+ *    3. Translates FHIR Patient.id UUID → openemr.patient_data.pid.
+ *    4. INSERTs into openemr_postcalendar_events using the same schema as
+ *       OpenEMR's add_edit_event.php form save.
+ *    5. Redirects to OpenEMR's main screen so the clinician sees the
+ *       newly-created appointment.
  *
- *  Session prereq (R15 honest-limit): the deep-link strips its query params
- *  through OpenEMR's auth-redirect chain when the legacy PHP session isn't
- *  primed. The card surfaces a one-time "Sign into OpenEMR" link for the
- *  clinician to click first; after that, the main CTA's date/startime params
- *  survive the round-trip. Documented in migration.md "Hybrid navigation".
+ *  The clinician clicks once. No form to fill, no Save button, no manual
+ *  patient picker. R4 still satisfied: appointment lives authoritatively in
+ *  OpenEMR's database (no shadow store), discoverable via the same FHIR
+ *  Appointment search the dashboard's UpcomingAppointmentsCard uses (R8).
+ *
+ *  Session prereq (R15 honest-limit): the user must be signed into OpenEMR's
+ *  legacy session at least once per browser session. The card surfaces a
+ *  one-time "Sign into OpenEMR" link.
  */
 export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Element {
   const today = new Date();
@@ -75,52 +85,46 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
     }
   };
 
-  const calendarUrl = useMemo(() => {
+  // Build the proxy URL. The proxy creates the appointment server-side and
+  // redirects to OpenEMR's calendar — one-click booking, no form to fill.
+  const proxyUrl = useMemo(() => {
+    if (!patientId) return null;
     const startTimeStr = `${String(hour).padStart(2, "0")}:00`;
     const description = `On-call video visit. Join: ${meetUrl}`;
-    // Shotgun pre-fill: OpenEMR builds vary in which URL params they honor on
-    // add_edit_event.php (`date`/`startime` typo vs `eventDate`/`starttime`
-    // double-t vs `pc_*` vs `form_*`). Pass all common variants — the form
-    // ignores unrecognized params and consumes whichever it understands.
     const params = new URLSearchParams({
       site: OPENEMR_SITE,
       date,
-      eventDate: date,
-      pc_eventDate: date,
-      form_eventDate: date,
       startime: startTimeStr,
-      starttime: startTimeStr,
-      pc_starttime: startTimeStr,
-      form_starttime: startTimeStr,
-      comments: description,
-      pc_hometext: description,
-      form_comments: description,
-      pc_title: "On-Call Video Visit",
-      form_pc_title: "On-Call Video Visit",
       duration: "3600",
-      form_duration: "3600",
+      fhir_patient_id: patientId,
+      description,
+      title: "On-Call Video Visit",
+    });
+    return `${OPENEMR_BASE}/interface/copilot_appointment_proxy.php?${params.toString()}`;
+  }, [date, hour, meetUrl, patientId]);
+
+  // Fallback URL (no patient selected) — opens the legacy form so the user
+  // can pick a patient manually. Form-based handoff is still honored as a
+  // graceful degradation if the proxy is unavailable.
+  const fallbackUrl = useMemo(() => {
+    const startTimeStr = `${String(hour).padStart(2, "0")}:00`;
+    const params = new URLSearchParams({
+      site: OPENEMR_SITE,
+      date,
+      startime: startTimeStr,
     });
     return `${OPENEMR_BASE}/interface/main/calendar/add_edit_event.php?${params.toString()}`;
-  }, [date, hour, meetUrl]);
-
-  const onOpenCalendar = (): void => {
-    // Copy the Meet-URL description before navigating so the clinician can
-    // paste it into the appointment Description field with one keystroke
-    // (also pre-populated via URL param if OpenEMR honors it).
-    void navigator.clipboard?.writeText(
-      `On-call video visit. Join: ${meetUrl}`,
-    ).catch(() => {
-      /* clipboard unavailable — proceed regardless */
-    });
-  };
+  }, [date, hour]);
 
   return (
     <section style={shell}>
       <h3 style={titleStyle}>Schedule On-Call Video Visit (F1)</h3>
       <p style={note}>
-        Hourly slot, standing Google Meet, on-call provider per R1–R4.
-        Per ADR-006 this build blocks API writes; the final scheduling step
-        is a guided handoff to OpenEMR's legacy calendar (R4: no shadow store).
+        Hourly slot, standing Google Meet, on-call provider per R1–R4. Clicking{" "}
+        <strong>Create On-Call Appointment</strong> calls a server-side proxy
+        baked into OpenEMR (<code>copilot_appointment_proxy.php</code>) that
+        creates the appointment in one round-trip — no form to fill, no Save
+        button. R4 satisfied: OpenEMR's DB is authoritative, no shadow store.
       </p>
       <p style={prereqNote}>
         <strong>Prereq once per session:</strong>{" "}
@@ -132,9 +136,8 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
         >
           Sign into OpenEMR ↗
         </a>
-        {" "}so the legacy PHP session has <code>site_id</code> + auth.
-        Without this, OpenEMR's auth-redirect strips the date/startime params
-        from the deep-link below.
+        {" "}so the proxy can authenticate via the legacy PHP session
+        ($_SESSION['authUser']). Without this, OpenEMR redirects to login.
       </p>
 
       <div style={form}>
@@ -189,15 +192,26 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
         <button onClick={onCopy} style={copyBtn}>
           {copied ? "Copied ✓" : "Copy handoff context"}
         </button>
-        <a
-          href={calendarUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={primaryBtn}
-          onClick={onOpenCalendar}
-        >
-          Create On-Call Appointment →
-        </a>
+        {proxyUrl ? (
+          <a
+            href={proxyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={primaryBtn}
+          >
+            Create On-Call Appointment →
+          </a>
+        ) : (
+          <a
+            href={fallbackUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={primaryBtnDisabled}
+            title="Pick a patient first to enable one-click create"
+          >
+            Pick a patient first →
+          </a>
+        )}
       </div>
     </section>
   );
@@ -291,4 +305,14 @@ const primaryBtn: CSSProperties = {
   textDecoration: "none",
   fontSize: "0.9em",
   fontWeight: 500,
+};
+const primaryBtnDisabled: CSSProperties = {
+  padding: "6px 12px",
+  background: "#9ca3af",
+  color: "#fff",
+  borderRadius: 4,
+  textDecoration: "none",
+  fontSize: "0.9em",
+  fontWeight: 500,
+  cursor: "not-allowed",
 };

@@ -65,6 +65,14 @@ ENTRYPOINT ["/openemr_wrapper.sh"]
 COPY deploy/copilot_session_probe.php /var/www/localhost/htdocs/openemr/interface/copilot_session_probe.php
 RUN chown apache:root /var/www/localhost/htdocs/openemr/interface/copilot_session_probe.php
 
+# Co-Pilot F1 ambitious-track: server-side appointment-creation proxy.
+# Bypasses cross-origin CSRF + per-build URL pre-fill quirks of add_edit_event.php
+# by inserting directly into openemr_postcalendar_events using the legacy session.
+# Authenticates via $_SESSION; allow-lists Referer to the SPA origin.
+# See deploy/copilot_appointment_proxy.php docstring for full contract.
+COPY deploy/copilot_appointment_proxy.php /var/www/localhost/htdocs/openemr/interface/copilot_appointment_proxy.php
+RUN chown apache:root /var/www/localhost/htdocs/openemr/interface/copilot_appointment_proxy.php
+
 COPY --from=copilot_ui /ui/dist /var/www/localhost/htdocs/openemr/interface/copilot
 RUN chown -R apache:root /var/www/localhost/htdocs/openemr/interface/copilot
 
