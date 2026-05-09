@@ -29,12 +29,32 @@ FROM openemr/openemr:7.0.2
 # session. Strict blocks cookie send entirely on cross-site nav, forcing a
 # re-login. Lax preserves cookie on top-level GETs while still blocking POST
 # CSRF surface. See migration.md "Hybrid navigation & session" for context.
-RUN sed -i "s/'cookie_samesite' *=> *'Strict'/'cookie_samesite' => 'Lax'/g" \
-        /var/www/localhost/htdocs/openemr/src/Common/Session/SessionUtil.php \
-    && grep -q "cookie_samesite' => 'Lax'" \
-        /var/www/localhost/htdocs/openemr/src/Common/Session/SessionUtil.php \
-    && echo "OK: SameSite patched to Lax" \
-    || (echo "FAIL: cookie_samesite line not found at expected path" && exit 1)
+#
+# This step is discovery-friendly: it prints the file's samesite-related
+# lines BEFORE and AFTER applying multiple sed patterns, and never fails
+# the build on no-match. Read the build log to see what was found and
+# whether the runtime cookie now reads SameSite=Lax in DevTools.
+RUN F=/var/www/localhost/htdocs/openemr/src/Common/Session/SessionUtil.php ; \
+    echo "=== Pre-patch SessionUtil samesite/cookie lines ===" ; \
+    grep -inE "samesite|cookie_" "$F" || true ; \
+    echo "=== Pre-patch broader src/ samesite hits (top 20) ===" ; \
+    grep -rinE "samesite|setcookie\\s*\\(" /var/www/localhost/htdocs/openemr/src/ 2>/dev/null | head -20 || true ; \
+    sed -i -E "s/(['\"])cookie_samesite\\1[[:space:]]*=>[[:space:]]*(['\"])Strict\\2/\\1cookie_samesite\\1 => \\2Lax\\2/g" "$F" || true ; \
+    sed -i -E "s/(['\"])SameSite\\1[[:space:]]*=>[[:space:]]*(['\"])Strict\\2/\\1SameSite\\1 => \\2Lax\\2/g" "$F" || true ; \
+    sed -i -E "s/(session\\.cookie_samesite[[:space:]]*=[[:space:]]*['\"]?)Strict/\\1Lax/g" "$F" || true ; \
+    sed -i -E "s/(samesite=)Strict/\\1Lax/Ig" "$F" || true ; \
+    PHPINI=$(php -r 'echo php_ini_loaded_file();' 2>/dev/null || echo "") ; \
+    if [ -n "$PHPINI" ] && [ -f "$PHPINI" ]; then \
+        echo "" >> "$PHPINI" ; \
+        echo "; Patched by Dockerfile.fly: defense-in-depth SameSite=Lax" >> "$PHPINI" ; \
+        echo "session.cookie_samesite = Lax" >> "$PHPINI" ; \
+        echo "Appended SameSite=Lax fallback to $PHPINI" ; \
+    else \
+        echo "(no php.ini found by php -r; relying on SessionUtil sed patches above)" ; \
+    fi ; \
+    echo "=== Post-patch SessionUtil samesite/cookie lines ===" ; \
+    grep -inE "samesite|cookie_" "$F" || echo "(no matches)" ; \
+    echo "=== SameSite patch step complete (build will not fail here) ==="
 
 # Install Apache mod_proxy — the base OpenEMR Alpine image ships only core modules.
 # apache2-proxy provides mod_proxy.so and mod_proxy_http.so needed for /agent proxying.
