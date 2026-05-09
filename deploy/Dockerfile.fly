@@ -24,6 +24,18 @@ RUN npm run build
 # --- Stage 2: OpenEMR base
 FROM openemr/openemr:7.0.2
 
+# Patch OpenEMR session cookie SameSite from Strict to Lax so cross-origin
+# top-level navigations (e.g. SPA → OpenEMR calendar deep-link) preserve the
+# session. Strict blocks cookie send entirely on cross-site nav, forcing a
+# re-login. Lax preserves cookie on top-level GETs while still blocking POST
+# CSRF surface. See migration.md "Hybrid navigation & session" for context.
+RUN sed -i "s/'cookie_samesite' *=> *'Strict'/'cookie_samesite' => 'Lax'/g" \
+        /var/www/localhost/htdocs/openemr/src/Common/Session/SessionUtil.php \
+    && grep -q "cookie_samesite' => 'Lax'" \
+        /var/www/localhost/htdocs/openemr/src/Common/Session/SessionUtil.php \
+    && echo "OK: SameSite patched to Lax" \
+    || (echo "FAIL: cookie_samesite line not found at expected path" && exit 1)
+
 # Install Apache mod_proxy — the base OpenEMR Alpine image ships only core modules.
 # apache2-proxy provides mod_proxy.so and mod_proxy_http.so needed for /agent proxying.
 RUN apk add --no-cache apache2-proxy
