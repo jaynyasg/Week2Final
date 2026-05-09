@@ -30,15 +30,16 @@
  *       set to a non-allowed origin),
  *   (c) per-row audit log via SystemLogger.
  *
- * On success, renders an HTML confirmation page (NOT a redirect to
- * main_screen.php — that path requires a per-login token_main URL param
- * that we don't have access to from the proxy context).
+ * On success, renders an HTML confirmation page. Includes a link directly
+ * to OpenEMR's tabbed UI with a CsrfUtils-generated token_main so the
+ * clinician doesn't get bounced to the login form.
  *
  * Owned by the F1 ambitious-track flow (migration.md "Calendar handoff").
  */
 
 require_once __DIR__ . "/globals.php";
 
+use OpenEMR\Common\Csrf\CsrfUtils;
 use OpenEMR\Common\Logging\SystemLogger;
 use OpenEMR\Common\Uuid\UuidRegistry;
 
@@ -113,7 +114,7 @@ if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 }
 
 // ---------------------------------------------------------------------------
-// 4. Translate FHIR Patient.id UUID → OpenEMR numeric pid
+// 4. Translate FHIR Patient.id UUID → OpenEMR numeric pid + display name
 // ---------------------------------------------------------------------------
 $uuidBytes = UuidRegistry::uuidToBytes($fhirPatientId);
 $pidRow = sqlQuery(
@@ -128,7 +129,6 @@ if (!$pidRow || empty($pidRow['pid'])) {
 }
 $pid = (int)$pidRow['pid'];
 
-// Lookup display name for the success page (best-effort).
 $nameRow = sqlQuery(
     "SELECT fname, lname FROM patient_data WHERE pid = ? LIMIT 1",
     [$pid]
@@ -196,17 +196,37 @@ $eid = sqlInsert($insertSql, [
 );
 
 // ---------------------------------------------------------------------------
-// 7. Render an HTML confirmation page. We can't redirect to main_screen.php
-//    because that endpoint requires a per-login token_main URL parameter
-//    we don't have from this proxy context. Direct rendering avoids that.
+// 7. Build a "Open OpenEMR Calendar" link that uses the existing PHP session
+//    plus a CSRF token for the tabs UI. This avoids the login.php detour
+//    that would otherwise force the user to re-enter credentials.
+//
+//    OpenEMR's main_screen.php / tabs/main.php expects token_main URL param
+//    matching the session's CSRF token. CsrfUtils::collectCsrfToken() returns
+//    that same value (regenerated per-session at login).
 // ---------------------------------------------------------------------------
 $siteId = $_SESSION['site_id'];
-$loginPrimedCalendarUrl = '/interface/login/login.php?site=' . urlencode($siteId);
+try {
+    $tabToken = CsrfUtils::collectCsrfToken();
+} catch (\Throwable $e) {
+    $tabToken = '';
+}
+
+// Primary link: directly into the tabs UI with the matching token. Falls back
+// to login.php if no token (which forces re-login but always works).
+if ($tabToken !== '') {
+    $openCalendarUrl = '/interface/main/tabs/main.php?token_main='
+        . urlencode($tabToken)
+        . '&site=' . urlencode($siteId);
+} else {
+    $openCalendarUrl = '/interface/login/login.php?site=' . urlencode($siteId);
+}
+
 $displayDate = htmlspecialchars($date);
 $displayTime = htmlspecialchars($startime);
 $displayPatient = htmlspecialchars($patientDisplay);
 $displayTitle = htmlspecialchars($title);
 $displayEid = htmlspecialchars((string)$eid);
+$displayCalUrl = htmlspecialchars($openCalendarUrl);
 
 http_response_code(200);
 header('Content-Type: text/html; charset=utf-8');
@@ -246,12 +266,12 @@ header('Content-Type: text/html; charset=utf-8');
   </div>
   <p class="note">
     The appointment is now in OpenEMR's <code>openemr_postcalendar_events</code>
-    table. To view it in the calendar UI, open OpenEMR's main screen via the
-    link below — opening it through the login flow primes the per-login
-    <code>token_main</code> the calendar tab requires.
+    table (row id <?= $displayEid ?>). The link below carries your existing
+    session's <code>token_main</code>, so OpenEMR opens directly into the
+    tabbed UI without prompting for re-login.
   </p>
   <div class="links">
-    <a href="<?= htmlspecialchars($loginPrimedCalendarUrl) ?>">Open OpenEMR Calendar →</a>
+    <a href="<?= $displayCalUrl ?>">Open OpenEMR Calendar →</a>
     <a class="secondary" href="javascript:window.close();">Close this tab</a>
   </div>
 </body>
