@@ -69,8 +69,6 @@ foreach ($allowedOriginPrefixes as $prefix) {
         break;
     }
 }
-// Reject only when Referer is EXPLICITLY set to a non-allowed origin.
-// Empty Referer (privacy stripping) is accepted on session auth alone.
 if ($refererPresent && !$refererAllowed) {
     http_response_code(403);
     echo "Forbidden: this endpoint is callable only from the Clinical Co-Pilot SPA.\n";
@@ -147,7 +145,8 @@ $providerId = (int)($_SESSION['authUserID'] ?? 1);
 
 // ---------------------------------------------------------------------------
 // 6. INSERT appointment into openemr_postcalendar_events
-//    Mirrors the schema the legacy add_edit_event.php uses on save.
+//    Schema-minimal column list. pc_eventtype was dropped in this OpenEMR
+//    7.x build; pc_facility/pc_billing_location/pc_room kept (standard since 5.x).
 // ---------------------------------------------------------------------------
 $insertSql = "
     INSERT INTO openemr_postcalendar_events (
@@ -155,14 +154,14 @@ $insertSql = "
         pc_eventDate, pc_endDate, pc_duration,
         pc_recurrtype, pc_recurrspec, pc_recurrfreq,
         pc_startTime, pc_endTime, pc_alldayevent,
-        pc_hometext, pc_apptstatus, pc_eventtype,
+        pc_hometext, pc_apptstatus,
         pc_facility, pc_billing_location, pc_room
     ) VALUES (
         9, ?, ?, ?,
         ?, ?, ?,
         0, '', 0,
         ?, ?, 0,
-        ?, '-', 1,
+        ?, '-',
         1, 1, ''
     )
 ";
