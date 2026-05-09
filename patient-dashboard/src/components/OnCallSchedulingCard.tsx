@@ -15,11 +15,13 @@ interface Props {
  *  password grant disabled). So the SPA can't create the appointment via API.
  *
  *  Implemented as a **guided handoff** per migration.md plan §U5: SPA collects
- *  the slot/provider/Meet context, then opens legacy OpenEMR's calendar in a
- *  new tab with the prefilled context shown to the user. The clinician
- *  confirms the appointment in legacy UI; resulting record lives authoritatively
- *  in OpenEMR's database (R4: no shadow store), discoverable via the same
- *  FHIR Appointment search the dashboard's UpcomingAppointmentsCard uses (R8).
+ *  the slot/provider/Meet context, then opens legacy OpenEMR's new-appointment
+ *  form (add_edit_event.php) with date+startime pre-filled. The Meet-URL
+ *  description is auto-copied to the clipboard so the clinician pastes it
+ *  into the Description field with a single keystroke. The clinician confirms
+ *  the appointment in legacy UI; resulting record lives authoritatively in
+ *  OpenEMR's database (R4: no shadow store), discoverable via the same FHIR
+ *  Appointment search the dashboard's UpcomingAppointmentsCard uses (R8).
  *
  *  AE1 honest framing: appointment is created in OpenEMR via legacy UI, not
  *  via SPA API call. Documented in migration.md "Ambitious calendar handoff".
@@ -73,15 +75,35 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
     }
   };
 
-  const calendarUrl = `${OPENEMR_BASE}/interface/main/calendar/index.php?site=${OPENEMR_SITE}`;
+  const calendarUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      site: OPENEMR_SITE,
+      date,
+      startime: `${String(hour).padStart(2, "0")}:00`,
+    });
+    return `${OPENEMR_BASE}/interface/main/calendar/add_edit_event.php?${params.toString()}`;
+  }, [date, hour]);
+
+  const onOpenCalendar = (): void => {
+    // Copy the Meet-URL description before navigating so the clinician can
+    // paste it into the appointment Description field with one keystroke.
+    void navigator.clipboard?.writeText(
+      `On-call video visit. Join: ${meetUrl}`,
+    ).catch(() => {
+      /* clipboard unavailable — proceed regardless */
+    });
+  };
 
   return (
     <section style={shell}>
       <h3 style={titleStyle}>Schedule On-Call Video Visit (F1)</h3>
       <p style={note}>
         Hourly slot, standing Google Meet, on-call provider per R1–R4.
-        Per ADR-006 this build blocks API writes; final scheduling step is a
-        guided handoff to legacy OpenEMR's calendar (R4: no shadow store).
+        Per ADR-006 this build blocks API writes; clicking{" "}
+        <strong>Create On-Call Appointment</strong> opens OpenEMR's
+        new-appointment form with date/time pre-filled and auto-copies the
+        Meet-URL description to your clipboard — paste into the Description
+        field, pick the patient, and save (R4: no shadow store).
       </p>
 
       <div style={form}>
@@ -141,8 +163,9 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
           target="_blank"
           rel="noopener noreferrer"
           style={primaryBtn}
+          onClick={onOpenCalendar}
         >
-          Open OpenEMR Calendar →
+          Create On-Call Appointment →
         </a>
       </div>
     </section>
