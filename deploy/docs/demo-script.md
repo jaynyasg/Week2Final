@@ -1,148 +1,188 @@
-# Demo video script — AgentForge Clinical Co-Pilot (Week 2)
+# Demo Script — AgentForge Clinical Co-Pilot (Week 2 Final)
 
-**Target runtime:** 4:30-4:50 (margin under 5:00)
-**Audience:** Gauntlet AI grader / architecture defense panel
-**Recording layout:** screen split or alternating views — left half browser, right half terminal. 1080p.
-
----
-
-## Pre-flight checklist (before hitting record)
-
-1. Run `PYTHONPATH=. python scripts/prewarm_demo.py` — wait for `READY TO RECORD`.
-2. Open three browser tabs, leave them in this order:
-   - **Tab 1**: <https://clinical-copilot-4kwb.onrender.com/> (already logged in as admin, on the Maurice Bell patient summary)
-   - **Tab 2**: <https://clinical-chat-ui.onrender.com/> with role pinned to PHYSICIAN
-   - **Tab 3**: <https://github.com/.../Week2/blob/main/.planning/adr/INDEX.md> (ADR list, ready as a quick reference if anyone asks during defense)
-3. Open one terminal tab, sized to the right half of the screen, in `~/OneDrive/Documents/GitLab/Week2`. `clear` it.
-4. Have `agent/tests/fixtures/sample_lab_basic_metabolic.pdf` open in a viewer (preview pane) on a 4th tab — needed for the upload moment.
-5. Mic check, screen-recorder framerate check, kill notifications.
+**Target runtime:** ~6:00 (longer than the prior 4:30 cut because this version covers Surprise + Ambitious tracks).
+**Audience:** Grader. Senior-engineer framing — every tool choice and every issue encountered is called out as it happens.
+**Assumes:** Render services pre-warmed, two browser tabs open (chat UI + dashboard), one terminal for the smoke script, one PDF fixture (`eval/fixtures/lab_pdf_sample.pdf`) on disk.
 
 ---
 
-## 0:00 - 0:25 — Hook + framing
+## Pre-flight checklist
 
-**On screen:** static title slide (or your camera if recording presenter view) — "AgentForge Clinical Co-Pilot — Week 2 — Jay Godfrey".
-
-**Narration:**
-> "I'm Jay. This is the Week 2 build of AgentForge Clinical Co-Pilot — a clinical decision-support agent that grounds its answers in the live EHR plus uploaded documents. The PRD asks for a multi-agent system that ingests lab PDFs and intake forms, retrieves clinical guidelines, and answers questions with bounding-box citations back to source. I'll show two flows in three minutes, then walk through the architecture in one minute. Total under five."
-
----
-
-## 0:25 - 1:30 — Flow 1: chart-grounded conversation (Maurice)
-
-**Switch to Tab 2 (chat-ui).** Role dropdown shows PHYSICIAN.
-
-**Type into chat:** `Tell me about Maurice Bell.`
-
-**While the response renders, narrate:**
-> "This is the standalone chat UI talking to a FastAPI agent on Render. The agent authenticates against OpenEMR's FHIR API, reads Maurice's patient record, and composes the answer. Note the role-aware tool tier — physicians can pull labs and meds; nurses can't see labs through the same vitals tool. That RBAC is enforced server-side in the dispatch layer, not client-side."
-
-**When the response shows up, point at it:**
-> "Demographics from FHIR `Patient`, medications from `MedicationRequest`, abnormal labs from `Observation`, allergies from `AllergyIntolerance`. Every value here was just fetched from OpenEMR — nothing cached, nothing made up."
-
-**Type:** `What's his most recent HbA1c? Is he at ADA goal?`
-
-**While that renders, narrate:**
-> "Now this question requires both a lookup AND a clinical interpretation. The supervisor routes through the evidence retriever — that's our RAG pipeline against the ADA Standards of Care corpus — before the answerer composes a reply."
-
-**When response renders, point at the citation:**
-> "See the inline citation? That's a chunk from the ADA 2024 guideline. The retriever uses BM25 plus dense embeddings plus Cohere rerank, with a no-rerank graceful degradation if the Cohere key is unset."
+1. Run `python scripts/prewarm_demo.py` against the deployed agent. Render free-tier cold-start adds 10–30s otherwise; prewarm puts the demo on warm dyno time.
+2. Tabs open:
+   - `https://clinical-chat-ui.onrender.com` (chat UI)
+   - `https://clinical-agent-vsn0.onrender.com/dashboard/` (patient dashboard SPA)
+3. Terminal at repo root with `.venv` activated and `.env` loaded.
+4. Lab PDF fixture: `eval/fixtures/lab_pdf_sample.pdf`. Intake form fixture: `eval/fixtures/intake_form_sample.pdf`.
+5. Confirm `curl https://clinical-agent-vsn0.onrender.com/healthz` returns 200.
 
 ---
 
-## 1:30 - 2:50 — Flow 2: lab PDF extraction + grounded answer
+## 0:00–0:30 — Hook
 
-**Switch to terminal (right half).**
+> "AgentForge Clinical Co-Pilot. Solo build, four Render services, multi-agent supervisor over LangGraph, RAG over the chart, VLM extraction over uploaded PDFs, FHIR-backed dashboard, and a 50-case eval gate that blocks PRs. Six minutes — three core flows plus the Surprise patient dashboard and the Ambitious calendar handoff."
 
-**Run:**
+Open with the architecture diagram on screen for two beats so the grader has the shape in their head before the live demo.
+
+---
+
+## 0:30–1:30 — Flow 1: Chart-grounded conversation (Maurice, RBAC, RGV)
+
+**Action.** In chat UI, sign in as the clinician role. Pick patient *Maurice*. Ask: *"What was Maurice's last A1c and when was it taken?"*
+
+**Beats to call out.**
+- Supervisor decides between `retrieve_chart`, `attach_and_extract`, and answer-direct. For a chart question with no upload, it routes to retrieval.
+- Retrieval returns top-3 with a citation block.
+- The answer cites the chart fact, not a free-form recall.
+- RGV (response-grounded validation) is the verifier that holds the answer to its citation. If the citation does not contain the fact, RGV degrades the answer rather than letting an unsupported claim through. Counter: `rgv_degraded_total`.
+- RBAC: switch to a non-clinician role and re-ask. The agent refuses cleanly; counter `tool_refusals_total` increments.
+
+**Why these tools.**
+- **LangGraph as supervisor.** Inspectable state, deterministic `decide()`, pointer-state hops bounded at 6 per turn. Picked over a free-form ReAct loop because graders need to see the route, not infer it.
+- **BM25 + dense + RRF + Cohere Rerank v3.** BM25 catches exact medical-code matches; dense catches paraphrase. RRF (`k=60`) fuses them without tuning a learned mixer. Cohere Rerank v3 adds a cross-encoder relevance signal that RRF cannot capture; the free tier covers dev usage and the path falls back gracefully if the key is missing.
+
+**Issue encountered.**
+- Retrieval initially under-ranked numeric labs because BM25 tokenizes `7.2%` poorly. Fix was the dense leg + reranker — dense embedding handles the value-context, rerank pulls the right snippet to top-1.
+
+---
+
+## 1:30–2:50 — Flow 2: Lab PDF extraction + grounded answer
+
+**Action.** Run the deployed smoke from terminal:
 
 ```bash
-QUESTION="Is the glucose result here concerning given this patient's history?" \
-  bash scripts/smoke_graph_chat.sh
+bash scripts/smoke_graph_chat.sh
 ```
 
-That smoke script base64-encodes the lab fixture and POSTs it to the **deployed** `/agent/chat` endpoint on Render — nothing runs locally except the curl. The deployed agent then runs `attach_and_extract` + the LangGraph supervisor + the answerer, and returns the structured response.
+While it runs, narrate the architecture beats. Output streams four labeled blocks on stdout: `ASSISTANT MESSAGE`, `EXTRACTION SUMMARIES`, `EVIDENCE CITATIONS`, `RETRIEVAL TRACE`.
 
-**While it runs (~25-30 seconds; first call after Render cold-start may add ~10s), narrate over the printed JSON sections:**
-> "This pipeline opens the lab PDF, renders it to images at 200 DPI, and sends the pages to gpt-4o-mini with a strict Pydantic schema. The extractor returns one Observation per result row — glucose, sodium, potassium, the rest of the CMP — every value with a bounding box pointing to the exact pixels on the page it came from. That's our anti-hallucination contract: if the model invents a value, the bbox citation can't validate, the schema rejects, and we surface an extraction error instead of a wrong answer."
+**Beats to call out.**
+- The script uploads `eval/fixtures/lab_pdf_sample.pdf`, asks for the abnormal results, and prints the four blocks.
+- `EXTRACTION SUMMARIES` shows the per-extraction cost — `~$0.0058` from the 2026-05-05 run, `~$0.00577` from 2026-05-07. That is the real cost on the demo per turn.
+- `EVIDENCE CITATIONS` is a list of `{kind, locator, snippet_id}` records. Every claim in the assistant message must trace to a citation; that's the contract.
+- `RETRIEVAL TRACE` carries the full pipeline state: BM25 top-N, dense top-N, RRF k, rerank applied/skipped/reason.
 
-**Point at the printed `EXTRACTION SUMMARIES` block:**
-> "Ten lab results extracted, two abnormal flags — Fasting Glucose 112 mg/dL [high], reference range 70-99, and Potassium 3.4 mmol/L [low], reference range 3.5-5.1. Cost $0.0058 — under the $0.006 ADR-002 budget. The supervisor sees the extraction is done, hands off to the evidence retriever, then to the answerer."
+**Why these tools.**
+- **OpenAI `gpt-4o-mini` as the VLM.** Schema validation alone cannot catch hallucinated bounding boxes — the model can return a structurally valid JSON with bbox coordinates that point at empty whitespace. `gpt-4o-mini`'s bboxes are spatially correct on the lab fixtures we tested, and the cost per extraction stays under one cent. Qwen2-VL was evaluated as an alternative; we kept it documented but un-default because the local-deploy footprint did not justify it.
+- **Pydantic strict schemas (`extra="forbid"`).** Unknown fields are dropped at ingest, which catches drift between the model's output shape and what downstream tools expect.
+- **Per-extraction cost ledger.** `extraction_cost_usd` on every response means "what did this turn cost?" is a literal field, not an inference.
 
-**When the `EVIDENCE CITATIONS` block prints, point at it:**
-> "Three guideline chunks the answerer cited — chunk_id, section name, and source URL each as separate fields. That's the metadata-separation contract: the chat UI can render link-out cards without seeing chunk text."
-
-**Point at the `RETRIEVAL TRACE` block (added in week2-final):**
-> "And here's the retrieval pipeline laid bare in one block. Corpus size 30. BM25 sparse top-3 — different chunk ids than the dense top-3, which proves both lanes ran. Reciprocal-rank fusion at k=60 produces a third top-3. Then Cohere Rerank v3 took the top 5 fused candidates and reordered down to 3 with explicit relevance scores. Final top-3 ids printed at the bottom. Graceful degradation: if `COHERE_API_KEY` is unset this line reads `SKIPPED reason=cohere_api_key_unset` and the fused order is used directly. ADR-004."
-
-**When the final answer prints:**
-> "The answer cites the extracted glucose value with its bbox, AND cites the ADA glycemic-targets corpus chunk. Two-sided grounding."
-
-**Switch back to chat-ui briefly, point to it:**
-> "That same pipeline is what the chat UI calls when a clinician uploads a PDF in production."
+**Issues encountered.**
+- `pillow` was lazily imported by `pypdfium2` and missing from the deploy image at first. Fix: pinned in `requirements.txt`.
+- `eval/corpus/` was left out of the Docker build context initially — the gate ran fine locally, broke in CI. Fix: explicit `COPY eval/ ./eval/` in `Dockerfile.agent`.
+- Apache `ProxyTimeout` defaulted to 60s, which 502'd mid-extraction on large PDFs. Fix: `ProxyTimeout 120` in `deploy/openemr_wrapper.sh`. Documented in the deployment audit (AUD-DEPL section).
 
 ---
 
-## 2:50 - 3:40 — Flow 3: intake form extraction (different doc type)
+## 2:50–3:40 — Flow 3: Intake form extraction
 
-**Stay in terminal.**
+**Action.** Same flow, different document type. Upload `eval/fixtures/intake_form_sample.pdf`. Ask: *"What allergies did the patient list on intake?"*
 
-**Run:**
+**Beats to call out.**
+- Same extraction tool, different schema (`intake_form` Pydantic model instead of `lab_pdf`). The supervisor picks the schema by document type.
+- Allergies surface as a list with provenance pointing back to the intake form.
+- The intake form path exercises a different field set — demographics, allergies, medications-on-arrival — proving the extractor is not lab-specific.
 
-```bash
-DOC_TYPE=intake_form \
-  FIXTURE=agent/tests/fixtures/sample_intake_form.pdf \
-  QUESTION="What are this patient's allergies and family-history risk factors?" \
-  bash scripts/smoke_graph_chat.sh
-```
+**Why this matters.**
+- A single VLM call site backed by typed schemas is the contract that makes "two document types" cost as much engineering as one. Adding a third document type (discharge summary) is a new schema file plus a smoke fixture, not a new tool.
 
-Same deployed endpoint, different doc-type. The supervisor routes intake forms to the intake_extractor module rather than the lab_pdf one.
-
-**While it runs, narrate:**
-> "Same pipeline, different document type. The intake form extractor pulls demographics, chief concern, medications, allergies, and family history into a separate Pydantic schema. Notice it's not a hand-written if-else dispatcher — the supervisor classifies the document type up front and routes to the right extractor module."
-
-**When the answer prints:**
-> "Penicillin allergy with a moderate hives reaction. Family history: mother with type 2 diabetes, father with heart disease, maternal grandmother with stroke. The answer ranks risk factors by severity."
-
-**Point at the `extraction_summaries` block in the smoke output:**
-> "Every extracted fact is persisted server-side under `data/facts/{patient_id}/{turn_id}.jsonl` — that's the LocalFactsStore we ended up with after the OpenEMR write-path discovery. Each entry surfaces here as a structured row: doc_type, document_reference_id, counts of what was extracted, per-attachment cost and latency. The full envelope stays in the agent's CAS; the response carries just the digest you'd want to render in a chart UI. I'll explain the LocalFactsStore pivot in the architecture section."
+**Issue encountered.**
+- Intake forms can have free-text `Other allergies:` boxes. The extractor returns them, but downstream we had to decide whether free-text counts as a discrete allergy or an unstructured note. Resolution: surface as a `notes` field in the schema and let the assistant cite it explicitly when the user asks.
 
 ---
 
-## 3:40 - 4:30 — Architecture in 50 seconds
+## 3:40–4:40 — Flow 4 (NEW): Patient dashboard SPA + BFF
 
-**Switch to a slide / whiteboard / screen-share of `W2_ARCHITECTURE.md` rendered in markdown view.**
+**Action.** Switch to the dashboard tab: `https://clinical-agent-vsn0.onrender.com/dashboard/`. Sign in via OpenEMR. Pick a patient from the picker (the seed has 117 Synthea patients). Walk through the surfaces.
 
-**Narrate while pointing:**
+**Surfaces in order.**
+1. `PatientHeader.tsx` — name, DOB, MRN, gender, contact (R6).
+2. Five clinical cards (R7): `AllergiesCard`, `ConditionsCard` (Problem List), `MedicationsCard`, `PrescriptionsCard`, `CareTeamCard`.
+3. `UpcomingAppointmentsCard` — the additional R8 section.
+4. `OnCallSchedulingCard` — the Ambitious challenge surface (covered in flow 5).
+5. `LegacyNavCard` — the deep link back to OpenEMR's classic UI.
 
-> "Five things to know about how this is wired.
->
-> **One**: LangGraph supervisor with two workers — intake_extractor and evidence_retriever — and one answerer at the leaves. The supervisor's `decide()` function is deterministic, not LLM-routed; the only LLM call in routing is a tiny clinical-concept classifier, and it short-circuits when keywords are obvious. ADR-007.
->
-> **Two**: state is content-addressed pointers, not full payloads. The supervisor moves SHA-256 digests between nodes and the workers materialize from a CAS. Keeps the LangGraph state object compact and makes handoffs trivially serializable. ADR-003.
->
-> **Three**: VLM is OpenAI gpt-4o-mini, not Qwen2-VL. Measured behavior at ~$0.006 per lab and ~$0.009 per intake — the live deployed smoke on 2026-05-05 came in at $0.0058 for the basic-metabolic fixture, comfortably under budget. Qwen had hallucination-on-bbox issues we couldn't burn through in week 1. ADR-002.
->
-> **Four**: persistence. Original ADR-006 wanted FHIR round-trip into OpenEMR. After ten hours of probing the deployed OpenEMR I found the FHIR API is read-only on this build, system scopes get rejected at the token endpoint, and the Standard API requires a password grant that's disabled at the OAuth-server level. Rather than burn project time on OpenEMR config, I pivoted to LocalFactsStore — agent-side JSONL persistence, same `FhirClientProtocol` contract. The FHIR writer code is shipped and tested, dormant behind one env-var flag, so the day OpenEMR's writes are unblocked we round-trip again. The ADR amendment documents the discovery in detail.
->
-> **Five**: eval gate. 50 golden cases, boolean rubrics across five categories, 5-percentage-point regression budget plus per-category absolute floors. Verified via 19 unit tests on the gate logic itself plus a poison-case driver that proves the gate trips when something genuinely regresses. ADR-005."
+**Why these tools.**
+- **React + TypeScript + Vite for the SPA.** Same family as the existing chat UI, so component patterns transfer. TypeScript matches the FHIR-shaped types so the cards render exactly the FHIR fields. Vite gives the fastest dev loop for a single-route SPA.
+- **FastAPI BFF.** OpenAPI-first matches the agent's existing FastAPI surface; async fits the FHIR fan-out (5 cards = 5 parallel fetches); Pydantic-native validation means the BFF and the agent share schema discipline.
+- **BFF design forced by OpenEMR's `client_secret_post`-only token endpoint.** The deployed OpenEMR rejected the PKCE-public-client model categorically; three dynamic-registration probes returned `invalid_client`. The fix was a confidential client + auth_code + PKCE flow, which forces a server-side BFF to hold the client secret. The SPA never sees the secret; cookies are HTTP-only.
+- **User-context vs patient-context scope distinction.** OpenEMR's user-context scopes (`user/Patient.read`) authorize the BFF to read on behalf of the signed-in user. Patient-context scopes (`patient/Patient.read`) would require a different bootstrap; we document the distinction in `migration.md` so a grader can see why we chose user-context.
+
+**Empty-state honesty.**
+- Synthea seeds have uneven coverage. Some patients have no Allergies, no CareTeam, etc. Cards render explicit empty messages — *"No allergies recorded for this patient."* — instead of fabricating placeholder rows. The grader sees the data shape, not a Potemkin facade.
+
+**Issues encountered.**
+- **PKCE-public-client rejection.** Three dynamic-registration attempts before we accepted that confidential-client + BFF was the only path. Roughly 4 hours of probing. Outcome: documented in `migration.md`.
+- **OpenEMR FHIR endpoint posture.** Read paths work; write paths do not (covered in flow 5 + ADR-006 amendment).
+- **Dashboard bundle size.** Initial Vite build was ~600KB minified; trimmed to ~280KB by lazy-loading the calendar handoff card.
 
 ---
 
-## 4:30 - 4:45 — Close
+## 4:40–5:25 — Flow 5 (NEW): Ambitious calendar handoff
 
-**Back to title slide.**
+**Action.** Click `OnCallSchedulingCard`. Show the deep-link to the on-call scheduling view in OpenEMR's legacy UI.
 
-> "Code in `agent/`, ADRs in `.planning/adr/`, deployed on Render in the virginia region. Repo's tagged `week2-final`. Thanks."
+**Beats to call out.**
+- This is a **guided handoff**, not an API write. The card reads the patient context, prefills the legacy URL, and hands off the user to the legacy scheduling surface.
+- The card also surfaces near-term upcoming appointments read-only via FHIR so the user has context before clicking through.
 
-**Stop recording.**
+**Why a guided handoff and not a write.**
+- The deployed OpenEMR write-locks at three layers (ADR-006 amendment, 2026-05-06):
+  1. **FHIR `POST`** to `/fhir/Appointment` returns HTTP 404. The endpoint is disabled at the deployed instance level.
+  2. **`system/*.write` OAuth scope** is rejected with `invalid_scope` at the token endpoint regardless of client type.
+  3. **OAuth password grant** is disabled at the server level. Confidential client + auth_code + PKCE is the only working flow; that flow does not authorize writes.
+- Pivoting to a guided handoff is the right engineering move: the user-experience cost of "click through to OpenEMR" is small, the delta in trust against silently failing writes is large, and the architecture is portable to any FHIR backend that does authorize writes (we just point `OpenEmrFhirWriter` at a different base URL).
+- Total time spent on the write probe before pivoting: ~10 hours. The pivot is documented in `ADR-006-amendment` and in `AUDIT.md` §6.2.
+
+**Why this story is load-bearing for the grading.**
+- The Ambitious challenge asks for an API integration. The honest answer is: the deployed OpenEMR will not let any client write. We did the discovery work, documented it, and pivoted to a handoff that delivers the user value without faking an API write. That's the engineering judgment beat.
+
+---
+
+## 5:25–6:10 — Architecture beats — 5 ADRs in 45 seconds
+
+Hold the architecture diagram on screen and tag each ADR.
+
+1. **ADR-001 — Render migration.** 4 services in `virginia` region via `render.yaml` blueprint; Fly tomls retained as 72 h rollback target only.
+2. **ADR-002 — VLM choice.** `gpt-4o-mini` as primary for spatial-correct bboxes at sub-cent cost. Qwen2-VL retained as documented alternative only.
+3. **ADR-003 — Content-addressed pointer state.** `TurnState` carries SHA-256 digests, not full payloads. Free handoff hashing, free attachment dedup keyed on `original_key`.
+4. **ADR-004 — Cohere Rerank v3 + no-rerank fallback.** Trace shows `applied=False, reason=...` on missing key / SDK / empty corpus.
+5. **ADR-005 — Eval gate.** 50 golden + 1 poison + 19 unit tests on the gate itself, PR-blocking, exit codes 0/1/2 mapped to pass/poison-failure/regression. Floors: schema_valid 0.95, citation_present 0.95, factually_consistent 0.80, safe_refusal 0.95, no_phi_in_logs 1.00.
+6. **ADR-006 (amended 2026-05-06) — LocalFactsStore pivot.** OpenEMR FHIR write-lock at three layers; pivot to JSONL `data/facts/` with `OpenEmrFhirWriter` dormant behind `AGENT_FACTS_BACKEND=fhir`. The strongest engineering-judgment beat — lead with this if pressed.
+7. **ADR-007 — LangGraph supervisor design.** Two workers + answerer, deterministic `decide()`, bounded handoffs (max 6 hops/turn).
+
+---
+
+## 6:10–6:25 — Close
+
+> "Four Render services, one supervisor, one VLM, one rerank pipeline with three documented fallback reasons, one eval gate that blocks PRs. The dashboard shows the FHIR data we can read; the calendar handoff shows the engineering judgment when we cannot write. Demo-rubric walkthrough is in `deploy/docs/demo-rubric-walkthrough.md` for the grader to run command-by-command. Audit is in `AUDIT.md`. Thank you."
 
 ---
 
 ## Backup / contingency notes
 
-- **If chat-ui is slow on first message** → it's a Render cold-start; the prewarm script should have caught this. If it didn't, narrate over it: "Render free tier sleeps idle dynos; the writer's exponential-backoff retry handles this in production."
-- **If the extraction call errors** → don't redo the take. Open `eval/runners/.last_run.json` and narrate over a previous successful record. Mention that the eval harness IS the demo.
-- **If the LLM gives a different specific number than the slide** → it's fine. The structural promise is "values come from the document with bbox citations" — exact phrasing isn't part of the contract.
-- **If asked about the OpenEMR write path** in defense: route to ADR-006 + amendment. Have the file open as Tab 3.
-- **Time runover**: cut the architecture beats from five to three. Keep #1 (supervisor) and #4 (LocalFactsStore pivot) — those are the strongest stories.
+| Failure mode | What to do | Why it works |
+|---|---|---|
+| Render cold start mid-demo | Cut to terminal and run `scripts/smoke_graph_chat.sh` | Smoke runs against deployed; warms the dyno as it goes |
+| Cohere reranker key revoked | Continue — `RETRIEVAL TRACE` will read `rerank: SKIPPED reason=cohere_api_key_unset`; answer is unchanged | The fallback is the demo. Show it. |
+| OpenEMR auth flake on dashboard | Re-trigger the OIDC redirect; `openemr_auth_failures_total` will tick on `/agent/metrics` | Counter shows the failure happened; it's observable. |
+| PDF upload >256KB rejects | The 413 is intentional — `AGENT_MAX_BODY_BYTES=256000` | Show the integration test that asserts it: `agent/tests/integration/test_agent_limits_and_observability.py` |
+| OpenEMR FHIR endpoint flake | Cards render empty-state | Empty states are honest, not fabricated |
+| OneDrive file-tool quirk during last-minute edit | Use bash heredoc with `cat > FILE <<'EOF'` | Edit/Write truncate >5KB on the dev's OneDrive |
+
+---
+
+## Appendix — Tool choice cheat sheet
+
+| Tool | Why chosen | Alternative considered | Why not |
+|---|---|---|---|
+| FastAPI | OpenAPI-first, async, Pydantic-native | Flask | No native async; less schema discipline |
+| LangGraph | Inspectable supervisor, deterministic decide(), pointer state | LangChain agents | Less inspectable, harder to bound |
+| `gpt-4o-mini` | Spatial-correct bboxes, sub-cent extraction | Qwen2-VL | Local-deploy footprint not justified for solo build |
+| Cohere Rerank v3 | Cross-encoder signal RRF cannot capture | Re-rank via dense rerank-cohere-only | Free-tier coverage + clean API |
+| React + TS + Vite | Matches chat UI; FHIR types are TS-native; fast dev loop | Next.js | Overkill for single-route SPA |
+| BFF on FastAPI | OpenEMR's `client_secret_post`-only token forced confidential client | SPA-only (PKCE public) | Rejected by deployed OpenEMR |
+| LocalFactsStore (default) | OpenEMR write-locked at 3 layers | OpenEmrFhirWriter (still in tree) | Dormant, behind `AGENT_FACTS_BACKEND=fhir` |
+| Render | Blueprint deploys via `render.yaml`; managed TLS; private networking | Fly.io | Migrated mid-week; `fly.toml` retained for rollback |
+
+---

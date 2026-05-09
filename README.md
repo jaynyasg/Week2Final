@@ -22,12 +22,12 @@ state pointers.
 | **Strict schema rejection** (Pydantic) | [`agent/schemas/`](agent/schemas/) (lab_pdf, intake_form, citations, common, envelope) | `PYTHONPATH=. py -3 scripts/demo_schema_reject.py` — 17 malformed payloads all rejected |
 | Multi-agent supervisor + 2 workers + answerer | [`agent/runtime/supervisor.py`](agent/runtime/supervisor.py), [`agent/runtime/workers.py`](agent/runtime/workers.py), [`agent/runtime/graph.py`](agent/runtime/graph.py) | `py -3 -m pytest agent/tests/integration/test_graph_live.py -v` |
 | **Hybrid RAG (sparse + dense)** | [`agent/rag/retrieve.py`](agent/rag/retrieve.py) (`retrieve_with_trace`) — BM25 + OpenAI text-embedding-3-small + RRF | smoke output's `RETRIEVAL TRACE` block shows BM25 n / dense n / fused n / final top chunks |
-| **Reranking (Cohere v3)** | [`agent/rag/retrieve.py::_cohere_rerank`](agent/rag/retrieve.py) with no-rerank fallback when `COHERE_API_KEY` unset (ADR-004) | smoke `RETRIEVAL TRACE` block: `rerank: APPLIED model=rerank-english-v3.0 ... scores=[...]` |
+| **Reranking (Cohere v3)** | [`agent/rag/retrieve.py::_cohere_rerank`](agent/rag/retrieve.py) with structured fallback (`applied`/`reason`) when `COHERE_API_KEY` unset (`cohere_api_key_unset`), SDK missing (`cohere_sdk_missing`), or empty corpus (`empty_corpus`) — ADR-004 | smoke `RETRIEVAL TRACE` block: `rerank: APPLIED model=rerank-english-v3.0 ... scores=[...]` or `applied=False reason=cohere_api_key_unset` |
 | **Evidence metadata separation** (citations) | [`agent/schemas/citations.py`](agent/schemas/citations.py) + [`agent/http/schemas.py`](agent/http/schemas.py) `EvidenceCitation` (chunk_id, section, url separate from text) | smoke `EVIDENCE CITATIONS` block prints each citation's structured fields |
 | **OpenEMR/FHIR persistence** | [`agent/tools/local_facts_store.py`](agent/tools/local_facts_store.py) (default), [`agent/tools/openemr_fhir_writer.py`](agent/tools/openemr_fhir_writer.py) (dormant). Pivot reasons in [ADR-006 amendment](.planning/adr/ADR-006-fhir-write-path.md) (writes blocked at server level on this OpenEMR build) | `cat data/facts/<patient_id>/<turn_id>.jsonl` after a smoke run |
 | **50-case eval gate** (PR-blocking) | 50 cases at [`eval/golden/*.json`](eval/golden/), runner [`eval/runners/test_eval.py`](eval/runners/test_eval.py) + [`eval/runners/score_run.py`](eval/runners/score_run.py), CI gate [`.gitlab-ci.yml`](.gitlab-ci.yml) `eval-gate` job | `bash scripts/run_eval_gate_local.sh` — reports per-category pass-rate vs baseline (5pp regression budget per [ADR-005](.planning/adr/ADR-005-eval-rubric-and-budget.md)) |
 | Poison-case canary | [`eval/poison/poison-extraction-impossible-001.json`](eval/poison/poison-extraction-impossible-001.json) | `.gitlab-ci.yml` `poison-canary` job (asserts gate trips on regression) |
-| **PHI-safe logging** | [`agent/observability/taxonomy.py`](agent/observability/taxonomy.py) (curated event types, no raw PHI), [`agent/http/tool_trace.py`](agent/http/tool_trace.py) (counts not payloads) | Full policy: [`docs/PHI-LOGGING-POLICY.md`](docs/PHI-LOGGING-POLICY.md). Verify: `python -m pytest agent/tests/integration/test_agent_limits_and_observability.py -v` |
+| **PHI-safe logging** | [`agent/observability/taxonomy.py`](agent/observability/taxonomy.py) (8+ curated event types, no raw PHI), [`agent/http/tool_trace.py`](agent/http/tool_trace.py) (counts not payloads, hashes not bodies) | Full policy: [`docs/PHI-LOGGING-POLICY.md`](docs/PHI-LOGGING-POLICY.md). Verify: `python -m pytest agent/tests/integration/test_agent_limits_and_observability.py -v` |
 | Bounded handoffs (max 6 hops/turn) | [`agent/runtime/supervisor.py`](agent/runtime/supervisor.py) hop-cap | `py -3 -m pytest agent/tests/unit/test_supervisor_decide.py -v` |
 | Content-addressed pointer state (ADR-003) | [`agent/runtime/cas.py`](agent/runtime/cas.py), [`agent/runtime/turn_state.py`](agent/runtime/turn_state.py) | Inspect HandoffLog rows in CAS via deployed smoke output |
 | Role-aware tooling (PHYSICIAN/NURSE/ADMIN) | [`agent/access/rbac.py`](agent/access/rbac.py), [`agent/tools/dispatch.py`](agent/tools/dispatch.py) | `py -3 -m pytest agent/tests/unit/test_rbac_matrix.py -v` |
@@ -73,17 +73,29 @@ A LangGraph state-graph supervisor (deterministic `decide()`, only LLM call in r
 a tiny clinical-concept classifier) routes between two workers — `intake_extractor`
 (`attach_and_extract` for lab PDFs and intake forms via gpt-4o-mini with Pydantic-validated
 extraction) and `evidence_retriever` (`retrieve_with_trace`: BM25 top-20 + dense top-20 +
-RRF k=60 + Cohere Rerank v3 top-5 with a no-rerank fallback) — plus an `answerer` node that
-composes the final reply. State carries SHA-256 pointers into a content-addressed store, so
-worker outputs stay compact and serializable. Derived facts persist via `LocalFactsStore`
-(JSONL under `data/facts/{patient}/{turn}.jsonl`, FHIR-shaped synthetic ids) since the
+RRF k=60 + Cohere Rerank v3 top-5 → final top-3, with per-stage `applied`/`reason` trace
+fields so the rerank fallback is observable) — plus an `answerer` node that composes the
+final reply. State carries SHA-256 pointers into a content-addressed store, so worker
+outputs stay compact and serializable. Derived facts persist via `LocalFactsStore` (default;
+JSONL under `data/facts/{patient}/{turn}.jsonl`, FHIR-shaped synthetic ids) since the
 deployed OpenEMR's FHIR write path is locked on this build (ADR-006 amendment); the
-`OpenEmrFhirWriter` is shipped + tested but dormant behind `AGENT_FACTS_BACKEND=fhir`.
+`OpenEmrFhirWriter` is shipped + tested but dormant behind `AGENT_FACTS_BACKEND=fhir`, and
+`default_fhir_client()` tries FHIR first and falls back on `OpenEMRNotConfigured`.
 Every supervisor → worker transition logs a `HandoffLog` row keyed by step_id, making
 traces fully replayable from the CAS. Bounded at max 6 hops per turn.
 
 Diagram + narrative: [`W2_ARCHITECTURE.md`](W2_ARCHITECTURE.md). ADRs:
 [`.planning/adr/INDEX.md`](.planning/adr/INDEX.md).
+
+---
+
+## Runtime observability
+
+- **8 Prometheus counters** at `GET /agent/metrics` (chat turns, extractions, retrieval, rerank applied/skipped, persistence, handoffs, errors).
+- **`extraction_cost_usd`** + **`cost_envelope`** (`"known"` / `"unknown"`) on every `/agent/chat` response — per-turn cost discipline is wire-visible, not a separate dashboard.
+- **Curated event taxonomy** at [`agent/observability/taxonomy.py`](agent/observability/taxonomy.py) — 8+ stable event types, allow-listed at the source.
+- **PHI safety: redaction-by-architecture** — counts not payloads, hashes not bodies. PHI never reaches the log line because the structured event types don't carry payload fields.
+- Full policy + verification: [`docs/PHI-LOGGING-POLICY.md`](docs/PHI-LOGGING-POLICY.md).
 
 ---
 

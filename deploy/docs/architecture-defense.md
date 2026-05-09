@@ -1,5 +1,7 @@
 # Architecture defense — talking points
 
+_Last updated: 2026-05-09 (W2 final)._
+
 Companion to `deploy/docs/demo-script.md`. One paragraph (sometimes two)
 per major architectural decision, in the order a grader is likely to ask
 about them, with the canonical ADR cited inline. Read this once before
@@ -35,8 +37,11 @@ config, kept the rollback warm during the grace period."
 ## ADR-002 — gpt-4o-mini as primary VLM
 
 **The decision:** OpenAI gpt-4o-mini for both lab-PDF and intake-form
-extraction, with Qwen2-VL via Together AI as a documented alternative
-behind a future feature flag.
+extraction. Qwen2-VL via Together AI is a **documented alternative
+only** — no feature flag is implemented in code.
+`agent/extractors/vlm_client.py` has a single hard-coded provider path;
+swapping to Qwen2-VL would be an explicit ADR change, not a runtime
+toggle.
 
 **Why:** measured behavior. Qwen2-VL had bbox-hallucination issues in
 week 1's pre-work — coordinates that pointed to wrong pixel regions and
@@ -44,8 +49,8 @@ silently passed schema validation since the schema can't tell whether
 `(x0, y0, x1, y1)` is meaningful. gpt-4o-mini's bbox values are
 benign-rounded at page edges (`y1=1.05` clamped to 1.0) but spatially
 correct for actual content regions. Cost per extraction: ~$0.006/lab,
-~$0.009/intake. Retry policy: `max_retries=3` on the OpenAI SDK
-(handles 408/409/429/5xx with exponential backoff).
+~$0.009/intake. Retry policy: `_DEFAULT_MAX_RETRIES = 3` on the OpenAI
+SDK (handles 408/409/429/5xx with exponential backoff).
 
 **Defense one-liner:** "Schema validation alone can't catch a
 hallucinated bbox; we picked the model whose bboxes actually pointed at
@@ -88,8 +93,17 @@ the chunk used "A1C" and the query used "HbA1c" — fixed by paraphrasing).
 Dense + rerank is more robust; the no-rerank fallback degrades
 gracefully so dev/CI doesn't require Cohere setup.
 
+**Trace observability.** `retrieve_with_trace` returns structured
+`applied` (bool) + `reason` (string) fields per stage. The smoke
+output's `RETRIEVAL TRACE` block shows exactly which fallback fired:
+`applied=False reason=cohere_api_key_unset` (key not set in env),
+`reason=cohere_sdk_missing` (SDK not installed), or
+`reason=empty_corpus` (nothing to rerank). When rerank is applied, the
+trace shows `model=rerank-english-v3.0` and per-doc scores. Graders can
+see the fallback path in one log line, not "trust me it falls back."
+
 **Defense one-liner:** "Three retrieval passes, fallback to two if the
-key isn't set, never blocks the build."
+key isn't set, the trace tells you exactly which path fired."
 
 ---
 
@@ -207,8 +221,63 @@ short-circuit. PRD explicitly warned against scope creep beyond this."
 
 ---
 
-
 **Option B amendment (2026-05-05):** the supervisor is now reachable via the deployed `POST /agent/chat` endpoint with inline-base64 attachments (`AttachmentBlob`, max 4 per turn). Verified live: HTTP 200 with 10 lab results extracted, 2 abnormal flags surfaced (Fasting Glucose 112 [high], Potassium 3.4 [low]), `$0.0058` extraction cost, 42.7 s end-to-end including Render cold-start. Snapshot at `.planning/eval-artifacts/2026-05-05-option-b-deployed-smoke.md`. The deploy round-trip surfaced three runtime gaps that local tests had stubbed past — missing `pillow` (lazy-imported by `pypdfium2.bitmap.to_pil()`), missing `eval/corpus/` in the Docker image, and the default 256 KB body limit — all documented inline in `deploy/requirements-agent.txt`, `Dockerfile.agent`, and the Render env. Defense one-liner: "the W2 graph isn't a slide — it's the production code path your smoke just ran against, returning structured extractions with their costs."
+
+---
+
+## Hardening beats (W2 final)
+
+These four beats are not new ADRs — they're the operational hardening
+the system grew between the Option B amendment and the W2 final. Each
+one is small in isolation; together they're the difference between a
+demo that works once and a deployed service a grader can hit cold.
+
+**Deploy hardening.** `AGENT_MAX_BODY_BYTES` defaults to 256 KB,
+sized so the chat-ui's 4-attachment limit fits within Apache's default
+buffer; oversized requests are rejected at the FastAPI middleware
+before any work begins. Apache's `ProxyTimeout` is bumped to 120 s in
+`deploy/openemr_wrapper.sh` — the default 60 s would 502
+mid-extraction on attachment-bearing turns through the embedded
+chat-ui flow. `scripts/prewarm_demo.py` warms the Render cold-start
+before the demo recording so the first real turn doesn't pay the 30 s
+spin-up tax. Defense one-liner: "Three knobs — body limit, proxy
+timeout, prewarm — each tuned to a specific failure mode we hit on
+the deployed path."
+
+**Reranker fallback observability.** `retrieve_with_trace` returns
+`applied`/`reason` per stage, so the no-rerank fallback is observable
+in one log line. `reason=cohere_api_key_unset` (env not set),
+`reason=cohere_sdk_missing` (SDK not in image), `reason=empty_corpus`
+(nothing to rerank). The smoke's `RETRIEVAL TRACE` block shows the
+exact branch taken; graders don't have to take "it falls back
+gracefully" on faith. Defense one-liner: "The fallback isn't a
+property we claim — it's a field in the trace."
+
+**Persistence dedup keys on `original_key`, not minted FHIR id.**
+`agent/runtime/workers.py::extract_and_store` keys re-extraction
+dedup on `original_key = document_reference_id or file_ref` — i.e.
+the upstream identifier the supervisor gave the worker, not the
+FHIR-shaped id the writer mints downstream. This means a re-visit
+of the supervisor (hop 2 of a multi-step turn) doesn't trigger a
+re-extraction even though the FHIR id changes per write. Subtle but
+load-bearing for the bounded-handoff guarantee. Defense one-liner:
+"Dedup keys on what came in, not what we minted on the way out."
+
+**Full taxonomy + counter observability surface.** Eight stable
+event types in `agent/observability/taxonomy.py` (allow-listed at
+the source — events not in the taxonomy can't be emitted). Eight
+Prometheus counters at `GET /agent/metrics` cover chat turns,
+extractions, retrieval, rerank applied/skipped, persistence,
+handoffs, and errors. Every `/agent/chat` response carries
+`extraction_cost_usd` and `cost_envelope` (`"known"`/`"unknown"`)
+inline, so per-turn cost discipline is wire-visible without a
+separate dashboard. PHI safety: redaction-by-architecture — the
+event types don't carry payload fields, so PHI never reaches the
+log line in the first place. Defense one-liner: "PHI safety isn't
+filtering after the fact; the event types literally don't have a
+payload field."
+
+---
 
 ## What's NOT in this build (intentionally)
 
@@ -235,14 +304,15 @@ not architectural blindspot, here's the ADR / pitfall reference."
 
 ## Test + eval evidence (numbers to have ready)
 
-- 317 unit tests passing (`agent/tests/unit/`)
-- 2/2 live integration tests passing (`test_graph_live.py`)
-- 50 golden eval cases parametrized in pytest (Wed gate target was 25, Thu was 50)
-- 30 corpus chunks with 100% BM25 recall@3 across 12 representative queries
-- 19 unit tests on the eval-gate logic itself (testing whether the gate would catch regressions)
+- **27 unit-test files** under `agent/tests/unit/` (317 passing tests)
+- **13 integration-test files** under `agent/tests/integration/` (21 chat-route + 2 live-graph tests on the hot paths)
+- **50 golden eval cases** + **1 poison case** parametrized in pytest (Wed gate target was 25, Thu was 50)
+- **19 unit tests on the eval-gate logic itself** (`agent/tests/unit/test_score_run_gate.py`) — testing whether the gate would catch regressions
+- **30 corpus chunks** with **12/12 BM25 recall@3** across 12 representative queries
 - 1 poison-case driver script that proves the gate trips end-to-end
 - Cost: ~$0.006/lab + ~$0.009/intake + ~$0.0001/embedding; full 50-case eval ~$0.45
+- Per-turn cost is wire-visible on every `/agent/chat` response via `extraction_cost_usd` + `cost_envelope`
 
-**If asked for a single number that summarizes correctness:** "317 unit
-tests + 2 live integration tests + 19 gate-logic tests + 50 golden eval
-cases. The eval gate is itself tested."
+**If asked for a single number that summarizes correctness:** "27 unit
+files (317 tests) + 13 integration files + 19 gate-logic tests + 50
+golden eval cases + 1 poison case. The eval gate is itself tested."

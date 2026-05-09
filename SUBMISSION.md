@@ -114,8 +114,9 @@ to ask): [`deploy/docs/architecture-defense.md`](deploy/docs/architecture-defens
 | Unit tests | 317 passing | `python -m pytest agent/tests/unit -q` | locally + CI |
 | Chat-route integration | 21 passing (11 Week-1 + 10 Option B) | `python -m pytest agent/tests/integration/test_chat_route.py agent/tests/integration/test_chat_route_with_attachments.py -q` | locally + CI |
 | Live graph end-to-end | 2 passing (~51 s, ~$0.006) | `python -m pytest agent/tests/integration/test_graph_live.py -v` | requires `OPENAI_API_KEY` |
-| 50-case eval gate | runs in CI on every PR | `.gitlab-ci.yml` job `eval-gate` | CI artifacts |
-| Poison canary | runs in CI | `.gitlab-ci.yml` job `poison-canary` | CI artifacts |
+| 50-case eval gate | runs in CI on every PR; exit codes 0/1/2 (pass / regression / hard-fail) per ADR-005 | `.gitlab-ci.yml` job `eval-gate` | CI artifacts |
+| Eval-gate logic itself | 19 unit tests on `score_run.py` (proves the gate would catch regressions) | `python -m pytest agent/tests/unit/test_score_run_gate.py -v` | locally + CI |
+| Poison canary | runs in CI on every PR (proves gate trips end-to-end) | `.gitlab-ci.yml` job `poison-canary` | CI artifacts |
 | Deployed smoke (with attachment) | HTTP 200, 10 results / 2 abnormal, $0.0058 cost, 42.7 s | `bash scripts/smoke_graph_chat.sh` | [`.planning/eval-artifacts/2026-05-05-option-b-deployed-smoke.md`](.planning/eval-artifacts/2026-05-05-option-b-deployed-smoke.md) |
 | chat-ui upload UX | 8 manual TCs | [`deploy/docs/chat-ui-upload-test-plan.md`](deploy/docs/chat-ui-upload-test-plan.md) | manually verified pre-recording |
 
@@ -130,8 +131,9 @@ to ask): [`deploy/docs/architecture-defense.md`](deploy/docs/architecture-defens
 | Answerer (per turn) | <$0.001 | Small prompt, ~512 max-tokens reply |
 | Cohere rerank | ~$0.001 | Optional; degrades gracefully when `COHERE_API_KEY` unset |
 | **Per attachment-bearing turn** | **~$0.007-0.012** | Within ADR-002 budget |
+| Per turn observability | n/a | `extraction_cost_usd` is on every `/agent/chat` response; `cost_envelope: "known"` when all extractions priced from the SDK, `"unknown"` if any line item lacks pricing — wire-visible cost discipline, not a downstream dashboard |
 
-Full cost model: [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md).
+Full cost model: [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md). Per-turn cost is also surfaced inline on every chat response via `extraction_cost_usd`.
 
 ---
 
@@ -158,18 +160,62 @@ Diagram + narrative: [`W2_ARCHITECTURE.md`](W2_ARCHITECTURE.md).
 
 ---
 
+## By-the-end-of-the-week deliverables (W2 PRD checklist)
+
+| W2 PRD submission row | File | One-command verification |
+|---|---|---|
+| Working production deployment | [`render.yaml`](render.yaml) + [`deploy/docs/render-migration.md`](deploy/docs/render-migration.md) | `bash scripts/smoke_graph_chat.sh` |
+| Source code (canonical repo) | <https://labs.gauntletai.com/jaygodfrey/Week2> | `git clone … && cd Week2` |
+| Brain lift / project showcase | [`PROJECT-SHOWCASE.md`](PROJECT-SHOWCASE.md) | read |
+| Architecture diagram + narrative | [`W2_ARCHITECTURE.md`](W2_ARCHITECTURE.md) | read |
+| ADR index | [`.planning/adr/INDEX.md`](.planning/adr/INDEX.md) | read (7 ADRs + ADR-006 amendment) |
+| Architecture defense talking points | [`deploy/docs/architecture-defense.md`](deploy/docs/architecture-defense.md) | read once before defense |
+| Rubric crosswalk demo (command-by-command) | [`deploy/docs/demo-rubric-walkthrough.md`](deploy/docs/demo-rubric-walkthrough.md) | follow each row's command |
+| Final demo script | [`deploy/docs/demo-script.md`](deploy/docs/demo-script.md) | read; record per script |
+| Cost-and-Latency report | [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md) + per-turn `extraction_cost_usd` on every chat response | `bash scripts/smoke_graph_chat.sh` (look for `EXTRACTION SUMMARIES` block) |
+| 50-case eval (PR-blocking) | `eval/golden/*.json` + [`eval/runners/score_run.py`](eval/runners/score_run.py) | `bash scripts/run_eval_gate_local.sh` |
+| Poison canary | [`eval/poison/poison-extraction-impossible-001.json`](eval/poison/poison-extraction-impossible-001.json) + [`scripts/run_poison_eval_case.py`](scripts/run_poison_eval_case.py) | `.gitlab-ci.yml` `poison-canary` job |
+| Schema-rejection demo | [`scripts/demo_schema_reject.py`](scripts/demo_schema_reject.py) | `PYTHONPATH=. py -3 scripts/demo_schema_reject.py` |
+| Surprise challenge: dashboard migration | [`PATIENT_DASHBOARD_MIGRATION.md`](PATIENT_DASHBOARD_MIGRATION.md) + [`migration.md`](migration.md) | <https://clinical-agent-vsn0.onrender.com/dashboard/> |
+| PHI logging policy | [`docs/PHI-LOGGING-POLICY.md`](docs/PHI-LOGGING-POLICY.md) | `python -m pytest agent/tests/integration/test_agent_limits_and_observability.py -v` |
+| Pre-warm script (Render cold-start) | [`scripts/prewarm_demo.py`](scripts/prewarm_demo.py) | `py -3 scripts/prewarm_demo.py` |
+
+## Surprise + Ambitious checklist
+
+| Rubric ID | Item | File / location |
+|---|---|---|
+| R5 | Patient picker (panel of patients clinician owns) | [`patient-dashboard/src/components/PatientPicker.tsx`](patient-dashboard/src/components/PatientPicker.tsx) |
+| R6 | Patient header (demographics, vitals, identifiers) | [`patient-dashboard/src/components/PatientHeader.tsx`](patient-dashboard/src/components/PatientHeader.tsx) |
+| R7 | Clinical cards (Allergies / Conditions / Medications / Prescriptions / CareTeam) | [`patient-dashboard/src/components/cards/`](patient-dashboard/src/components/cards/) — `AllergiesCard.tsx`, `ProblemListCard.tsx`, `MedicationsCard.tsx`, `PrescriptionsCard.tsx`, `CareTeamCard.tsx` |
+| R8 | Upcoming appointments | [`patient-dashboard/src/components/cards/UpcomingAppointmentsCard.tsx`](patient-dashboard/src/components/cards/UpcomingAppointmentsCard.tsx) |
+| R9 | Migration narrative file (named `PATIENT_DASHBOARD_MIGRATION.md`) | [`PATIENT_DASHBOARD_MIGRATION.md`](PATIENT_DASHBOARD_MIGRATION.md) (pointer) + [`migration.md`](migration.md) (canonical) |
+| R10 | No new OpenEMR PHP code | confirmed by repo grep — all new code is in `patient-dashboard/` (TS) and `agent/http/routes_dashboard.py` (FastAPI BFF) |
+| R12 | Hybrid layout + legacy navigation | [`patient-dashboard/src/components/LegacyNavCard.tsx`](patient-dashboard/src/components/LegacyNavCard.tsx) + session-bridging in [`agent/http/routes_dashboard.py`](agent/http/routes_dashboard.py) |
+| R14 | Clinician vs patient view distinction | clinician-only auth path in [`agent/http/routes_dashboard.py`](agent/http/routes_dashboard.py) (OIDC confidential client; OpenEMR practitioner role) |
+| R15 | Legacy nav + back-to-OpenEMR | [`patient-dashboard/src/components/LegacyNavCard.tsx`](patient-dashboard/src/components/LegacyNavCard.tsx) |
+| F1 | On-call scheduling handoff | [`patient-dashboard/src/components/OnCallSchedulingCard.tsx`](patient-dashboard/src/components/OnCallSchedulingCard.tsx) (guided handoff to OpenEMR's calendar) |
+| AE1 | Ambitious calendar handoff design rationale | [`migration.md`](migration.md) §F1 |
+| AE4 | Session bridging + hybrid nav design | [`migration.md`](migration.md) §R12/R15 |
+
+---
+
 ## Demo videos
 
 Linked in the Gauntlet submission portal entries for each gate:
 
 - **Wed MVP** — submitted 2026-05-06; covers ingestion + retrieval per the PRD's MVP gate.
 - **Thu Early Submission** — covers full supervisor + eval gate + LocalFactsStore pivot beat per the PRD's Thursday gate.
-- **Sun Final** — TBD.
+- **Sun Final** — final demo script at [`deploy/docs/demo-script.md`](deploy/docs/demo-script.md); rubric walkthrough at [`deploy/docs/demo-rubric-walkthrough.md`](deploy/docs/demo-rubric-walkthrough.md); architecture-defense talking points at [`deploy/docs/architecture-defense.md`](deploy/docs/architecture-defense.md).
 
 Recording scripts (with exact narration, timing, terminal commands,
 and contingency notes):
-[`deploy/docs/demo-script-mvp.md`](deploy/docs/demo-script-mvp.md),
-[`deploy/docs/demo-script.md`](deploy/docs/demo-script.md).
+
+| Script | Use |
+|---|---|
+| [`deploy/docs/demo-script-mvp.md`](deploy/docs/demo-script-mvp.md) | Wed MVP recording (~3:50) |
+| [`deploy/docs/demo-script.md`](deploy/docs/demo-script.md) | Final demo recording (~4:45) |
+| [`deploy/docs/demo-rubric-walkthrough.md`](deploy/docs/demo-rubric-walkthrough.md) | Command-by-command rubric crosswalk (graders following along) |
+| [`deploy/docs/architecture-defense.md`](deploy/docs/architecture-defense.md) | Talking-points doc for the architecture defense (read once before the defense) |
 
 ---
 

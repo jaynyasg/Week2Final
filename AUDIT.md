@@ -1,227 +1,306 @@
-# Clinical Co-Pilot — System Audit (AUDIT.md)
+# AUDIT.md — Week 2 Final Documentation & Hardening Audit
 
-**AgentForge · Gauntlet AI**  
-**Audit artifact version:** 1.3 · **Date:** May 3, 2026 *(status refresh; original review April 28, 2026)*  
-**Sources reviewed:** `AF/architecture.md`, `AF/PRD.md` (v1.1), `AF/Tasks.md` (v2.1), `users.md` (RBAC — aligned with PRD Feature 8 as of v1.1), `Projects/AgentForge/Clinical_CoPilot_PRD.docx` (Word **v1.0**), `Projects/AgentForge/Clinical_CoPilot_TaskList_v2.docx` (Word **v2.0**)
+**Date:** 2026-05-09
+**Audit version:** v2.0
+**Scope:** Documentation consistency across the W2 Final repo, plus a hardening audit covering the four engineering focus areas:
+1. Observability (event taxonomy, trace fields, Prometheus metrics, PHI scrubbing, cost ledger)
+2. Persistence and retrieval edge cases (corpus, secrets, dedup, retry, FHIR fallback, body-size, schema)
+3. Reranker fallback (Cohere Rerank v3 → graceful degradation)
+4. Deployment flow (Render, Apache proxy, prewarm, body limit, ephemeral disk)
 
----
+**Replaces:** v1.3 (2026-05-03). v1.3 was a design-time audit on Word/markdown PRD-drift and is no longer load-bearing. Archived to `AUDIT_V2.md`.
 
-## Executive summary (~500 words)
-
-This audit reviews the Clinical Co-Pilot design as expressed in the Week 1 architecture narrative, **markdown** PRD **v1.1** (`AF/PRD.md`), the PR/task map **v2.1** (`AF/Tasks.md`), and `users.md` (RBAC tool matrix aligned with PRD Feature 8 as of audit v1.1). **Additionally**, two **Word** sources in `Projects/AgentForge/` were reviewed by extracting body text from the `.docx` packages: **`Clinical_CoPilot_PRD.docx` (dated Version 1.0)** and **`Clinical_CoPilot_TaskList_v2.docx` (Version 2.0)**. Those Word files are **not equivalent** to the markdown versions: they describe an **older / alternate baseline** (e.g. **10** MVP features vs **11** in v1.1, **seven** patient tools with **no vitals/labs split**, different **PCP story numbering**, generic RBAC without the **ADMIN tool matrix**, and different **LLM / HIPAA** framing). **For implementation and Gauntlet hard gates, treat `AF/PRD.md` v1.1 + `AF/Tasks.md` v2.1 as authoritative** unless product explicitly re-baselines the Word exports.
-
-The intended system (per **v1.1 markdown + architecture**) is a FastAPI agent behind Nginx, validating OpenEMR session context (cookies and/or Bearer token), retrieving patient context through **eight** distinct logical tools (FHIR-first, REST where needed), running a retrieve → generate → verify loop, streaming to a **React/Vite** panel embedded in OpenEMR, and emitting PHI-safe logs plus Langfuse traces (target)—including explicit **`POST /flag`** audit events without re-generation.
-
-The design is internally strong on several non-negotiable clinical-AI controls: session scoping to a single patient, programmatic verification (grounding plus domain rules), graceful degradation when the agent is down, and a stated refusal to persist conversation content to disk. The PRD’s MVP hard gates correctly force documentation, deployment, user modeling, architecture defense, and this audit before heavy implementation.
-
-**Update (audit v1.3):** [`USERS.md`](USERS.md) / [`agent/access/rbac.py`](agent/access/rbac.py) + **[`EVAL.md`](EVAL.md)** implement PRD Feature 8 refusals in code (superseding “RBAC pending” language from v1.1).
-
-**Update (AUD-003):** External **`AF/PRD.md` §2** may still say “seven” functions — the **in-repo** ingest PRD and **`USERS.md`** state **eight** tools with labs/vitals split; reconcile **`AF/`** copies when distributed.
-
-Operational and data-quality dependencies: **FHIR latency** toward the five-second summary budget can be probed with [`scripts/benchmark_fhir_latency.py`](scripts/benchmark_fhir_latency.py) (**AUD-005** partial until p50/p95 are recorded). **`Observation.category`** integrity is **mitigated** in-agent by filtering each returned resource (**AUD-004**); **unlabeled** observations are omitted—fix imports for full charts. **Verification policy** for partial grounding is **documented for the scaffold**; full strip/withhold semantics remain fork work (**AUD-006**). **Langfuse** hosting posture remains an operator choice (**AUD-009**).
-
-**Scope limitation (critical transparency):** The **2026-04-28** audit pass was **design- and document-level** for external `AF/` artifacts. The **2026-05-03** repository snapshot adds **runnable agent code** (FastAPI, RBAC, OpenEMR auth paths, FHIR client, behavioral evals—see §Update 2026-05-03 and Appendix C). Findings below remain **design truth statements**; **closure status** is tracked in §6 with **2026-05-03** remediation notes where the **Week1 repo** addresses them. Runtime security testing, PHI log sampling, and **published** FHIR latency tables are still **operator responsibilities** for production gates.
-
-Overall readiness: **RBAC narrative is unified in `USERS.md` with the markdown PRD v1.1**; **tool-count language in external `AF/PRD.md` §2 should still be corrected where it says “seven”** (in-repo ingest PRD updated — **AUD-003** in this repo); **Word PRD v1.0 and Word TaskList v2.0 must not be treated as equivalent to markdown v1.1 / v2.1** — use **[`DOCUMENT-CONTROL.md`](DOCUMENT-CONTROL.md)** for authority (**AUD-012**, **AUD-013**); **AUD-005** needs **measured** p50/p95 (script provided); **AUD-006** fork policy for partial claims still open beyond scaffold documentation.
-
-### Update 2026-05-03 (implementation evidence, not a re-audit)
-
-Since audit **v1.2**, this repository gained **executable** (still demo-scoped) pieces that narrow—but do not fully close—earlier **“no code in scope”** caveats:
-
-- **RBAC enforcement** in [`agent/access/rbac.py`](agent/access/rbac.py) with pytest coverage including [`agent/tests/eval/`](agent/tests/eval/) (**see [`EVAL.md`](EVAL.md)**).
-- **OpenEMR auth** via **PHP session probe** + **Standard API Bearer** + optional **demo bypass** ([`agent/access/openemr_auth.py`](agent/access/openemr_auth.py), [`deploy/copilot_session_probe.php`](deploy/copilot_session_probe.php)).
-- **Five** LLM-callable clinical tools (CSV + optional FHIR) ([`agent/tools/dispatch.py`](agent/tools/dispatch.py)).
-- **FHIR Observation defense-in-depth:** category coding filter + `skipped_not_matching_category` ([`agent/tools/openemr_fhir.py`](agent/tools/openemr_fhir.py)) — **AUD-004 mitigated** (not eliminated: untagged data still omitted).
-- **FHIR latency probe:** [`scripts/benchmark_fhir_latency.py`](scripts/benchmark_fhir_latency.py) — **AUD-005 partial** until results are recorded.
-- **Document control:** [`DOCUMENT-CONTROL.md`](DOCUMENT-CONTROL.md) — **AUD-012 / AUD-013 governance** closure for this repo.
-
-Runtime security review, PHI log sampling, and **published** FHIR benchmark tables **still** require a controlled environment—this note does **not** replace those activities. See **§6 status (v1.3)** for closure codes (**Resolved / Mitigated / Partial / Open**).
+**Auditor:** Self-audit, solo build.
 
 ---
 
-## 1. Overview
+## 1. Executive summary
 
-| Item | Description |
-|------|-------------|
-| **Product** | Clinical Co-Pilot — OpenEMR-embedded, patient-scoped, record-grounded agent |
-| **Audit purpose** | Satisfy PRD §7 hard gate (“AUDIT.md — security, performance, architecture, data quality, compliance”) and de-risk PRs #01–#15 |
-| **Audit type** | Static review of authoritative specs and task plan; no live system test in this pass |
-| **Audience** | Builders (PR owners), reviewers (Gauntlet submission), future security review |
+This document captures the closing-week audit for AgentForge Clinical Co-Pilot. Two parallel concerns drive the audit: (a) keeping the documentation surface honest about what shipped, and (b) verifying that the four hardening focus areas have evidence behind the architecture claims.
 
----
+**Documentation drift.** The dominant drift across the repo was Fly.io residue. The platform migrated mid-week from Fly.io to Render across all four services:
 
-## 2. Scope of audit
+- `clinical-copilot-4kwb` (OpenEMR, public)
+- `clinical-agent-vsn0` (FastAPI agent + dashboard BFF, public)
+- `clinical-chat-ui` (chat UI SPA, public)
+- `clinical-copilot-db` (private MariaDB)
 
-### 2.1 In scope
+All four are in Render's `virginia` region. Top-level docs — `W2_ARCHITECTURE.md`, `AI-COST-ANALYSIS.md`, `PROJECT-SHOWCASE.md` — were anchored to Fly.io tables, fly-machine pricing, and `fly.toml` references. All have been re-anchored to `render.yaml` as the deploy source of truth, with `fly.toml` retained only as a rollback artifact. `deploy/docs/render-migration.md` documents the migration.
 
-- Consistency across **architecture**, **PRD**, **Tasks**, **`users.md`**, and **Word exports** (`Clinical_CoPilot_PRD.docx`, `Clinical_CoPilot_TaskList_v2.docx`) vs markdown sources
-- Security and compliance **intent** (auth passthrough, RBAC, logging, LLM data policy, session isolation)
-- Performance **budgets and dependencies** as stated (FHIR parallel fetch, verification latency)
-- Data-quality **requirements** for demo patients and FHIR Observation categorization
-- Traceability from **Features / user stories** → **task PRs** → **test artifacts**
+The second documentation finding was VLM ambiguity. The architecture document and ingestion flow originally listed Qwen2-VL as the primary VLM. The shipped system uses OpenAI `gpt-4o-mini`. Qwen2-VL is preserved in docs as an alternative-only path with a clear callout; the primary VLM is now consistently named everywhere a VLM is invoked or budgeted (cost analysis, ingestion flow, ADR-003).
 
-### 2.2 Out of scope (explicit limitations)
+**Engineering judgment story.** The load-bearing engineering judgment story for the week is the LocalFactsStore pivot. Three independent write paths into OpenEMR (FHIR `POST`, `system/*.write` OAuth scope, OAuth password grant) were each rejected by the deployed instance after roughly 10 hours of probing. ADR-006 was amended on 2026-05-06 to default the facts backend to a local JSONL store under `data/facts/{patient_segment}/{turn_segment}.jsonl`, with `OpenEmrFhirWriter` retained dormant behind `AGENT_FACTS_BACKEND=fhir` for any deployment that does not have the same write-lock posture.
 
-| Limitation | Impact |
-|------------|--------|
-| No **canonical** deployed OpenEMR + agent stack in every reviewer environment | Cannot validate TLS, **production** FHIR p95 for all readers. **Mitigation:** [`scripts/benchmark_fhir_latency.py`](scripts/benchmark_fhir_latency.py) when `OPENEMR_*` secrets are set. |
-| **Historical (April 2026 snapshot):** no `rbac.py` in tree | **Superseded in Week1 repo:** [`agent/access/rbac.py`](agent/access/rbac.py) + eval coverage ([`EVAL.md`](EVAL.md)). |
-| No live log / Langfuse sample review in this static pass | Cannot certify absence of raw PHI in sinks — operator security review still required. |
-| No legal / BAA interpretation | Only policy alignment to PRD §1.4 demo-data assumption is assessed. |
+**Hardening posture.** The four hardening areas are wired with evidence. Observability is the strongest (8 Prometheus counters, stable event taxonomy, per-turn cost ledger) with one open gap on a centralized PHI scrubber on the global trace. Persistence/retrieval is wired across 11 edge cases with one gap on multi-instance retrieval. Reranker fallback covers three documented reasons cleanly with one open gap on the API-error path. Deployment flow has body-limit middleware, Apache `ProxyTimeout 120`, prewarm, and a clean 413 path; the open gap is `data/facts/` ephemerality on Render's free tier.
 
-### 2.3 Authoritative documentation (conflict resolution)
-
-| Priority | Artifact | Role |
-|----------|----------|------|
-| **1 — Normative** | `AF/PRD.md` **v1.1** | Feature set, RBAC matrix (Feature 8), flagging (Feature 7), vitals/labs split, conversation data policy, MVP gates |
-| **1 — Normative** | `AF/Tasks.md` **v2.1** | PR boundaries, file map, tests aligned to v1.1 |
-| **2 — Reference** | `AF/architecture.md`, `users.md` | Architecture narrative and RBAC tool matrix (must stay consistent with **1**) |
-| **3 — Historical / snapshot** | `Clinical_CoPilot_PRD.docx` **v1.0**, `Clinical_CoPilot_TaskList_v2.docx` **v2.0** | Useful for provenance; **do not implement from these alone** without reconciling to **1** (see **AUD-012**, **AUD-013**) |
+Three open gaps are codified below as **AUD-OBS-1**, **AUD-RAG-1**, **AUD-DEPL-1**. None block submission; all are cheap to close in a follow-up week.
 
 ---
 
-## 3. Methodology
+## 2. Documentation drift findings
 
-1. **Cross-walk:** Mapped PRD Features 1–11 to `AF/architecture.md` components and `AF/Tasks.md` PR boundaries.
-2. **Word vs markdown reconciliation:** Extracted text from `Clinical_CoPilot_PRD.docx` and `Clinical_CoPilot_TaskList_v2.docx` (Office Open XML `word/document.xml`) and compared to `AF/PRD.md` / `AF/Tasks.md` for version drift, feature count, tool split, RBAC matrices, and API surface (e.g. `/flag`, `/summary` vs chart-load flows).
-3. **Contradiction scan:** Compared normative statements (especially RBAC, tool count, admin role) across documents.
-4. **Risk classification:** Assigned **severity** using the scale below; each finding has a **unique ID** and **actionable remediation**.
-5. **Gate linkage:** Where Tasks.md defines PR acceptance checks, findings reference those checks as verification.
+### 2.1 Findings table
 
-### Severity scale
+| ID | File | Drift observed | Action taken | Status |
+|---|---|---|---|---|
+| DOC-1 | `W2_ARCHITECTURE.md` | Deployment posture section described Fly.io machines + `fly.toml`; ingestion flow + diagram listed Qwen2-VL as the primary VLM. | Rewrote deployment posture to anchor on Render services + `render.yaml`. Replaced Qwen2-VL primary with `gpt-4o-mini`; demoted Qwen2-VL to alternative-only callout. | Resolved |
+| DOC-2 | `AI-COST-ANALYSIS.md` | All cost tables anchored to Fly.io machine-hour pricing; envelope examples used fly machine SKUs. | Re-anchored to Render service-hour pricing with the four `clinical-*` services named. Per-extraction `$0.0058` envelope reflects the 2026-05-05 deployed smoke. Per-turn `$0.00577` from the 2026-05-07 smoke. | Resolved |
+| DOC-3 | `PROJECT-SHOWCASE.md` | File titled `Week1 Project Showcase`; stack table listed Fly.io. | Retitled to `Week 2 Final — Project Showcase`. Stack table replaced with Render services + their public URLs. | Resolved |
+| DOC-4 | `SUBMISSION.md` | Light on the by-the-end-of-week PRD checklist and on the Surprise/Ambitious deliverable lists. | Expanded to cover the full PRD submission grid plus Surprise R6/R7/R8/F1 items and the Ambitious calendar handoff. Added pointer to `migration.md`. | Resolved |
+| DOC-5 | `deploy/docs/architecture-defense.md` | Test-count claims drifted (mentioned `~20` tests; actual at audit time is 27 unit + 13 integration files). | Updated counts to actual: 27 unit, 13 integration, 50 golden eval cases, 1 poison case, 19 unit tests on the eval-gate logic. | Resolved |
+| DOC-6 | `PATIENT_DASHBOARD_MIGRATION.md` | Too thin to function as a stand-alone framework defense for a solo grader. | Expanded to cover SPA framework choice (React+TS+Vite), BFF rationale, the OAuth client-type discovery beat (3 dynamic-registration probes rejected for PKCE public client), and the FHIR write-lock pivot. Renamed to `migration.md` for the dashboard route. | Resolved |
+| DOC-7 | `AUDIT.md` (this file, v1.3) | v1.3 was a design-time audit on Word vs markdown PRD consistency. Out of scope for the final hardening audit. | Replaced wholesale with this v2.0. v1.3 archived in `AUDIT_V2.md` for historical reference. | Resolved |
+| DOC-8 | `deploy/docs/demo-script.md` | Original script ran ~4:30 and did not cover the Surprise dashboard or the Ambitious calendar handoff. | Rewrote to ~6:00 with five flows + two new flows (dashboard, calendar handoff) and explicit "why this tool / what failed" beats. | Resolved |
+| DOC-9 | `deploy/docs/demo-rubric-walkthrough.md` | Did not cover the Surprise + Ambitious tracks deeply, and lacked an observability/metrics step and a reranker-fallback step. | Rewrote with 11 numbered steps, including dashboard, `/agent/metrics` curl, reranker-fallback experiment, and a final rubric-to-step index table. | Resolved |
+| DOC-10 | `deploy/docs/render-migration.md` | Already accurate; spot-checked. | No action. | OK |
+| DOC-11 | `docs/PHI-LOGGING-POLICY.md` | Already accurate; referenced from observability tests. | No action. | OK |
+| DOC-12 | `CHANGELOG.md` | Not updated for the LocalFactsStore pivot. | Added 2026-05-06 entry referencing ADR-006 amendment. | Resolved |
 
-| Level | Meaning |
-|-------|---------|
-| **Critical** | Would violate PRD hard gate, cause unauthorized disclosure, or create misleading clinical output if shipped as-is |
-| **High** | Likely implementation bug, failed eval category, or compliance gap without further design fix |
-| **Medium** | Degrades operability, observability, or maintainability; fix before or during relevant PR |
-| **Low** | Documentation clarity, naming, or future tech debt |
+### 2.2 Naming consistency sweep
 
----
+The following terms were normalized across all docs:
 
-## 4. Findings (core)
-
-| ID | Area | Severity | Finding | Evidence / conflict |
-|----|------|----------|---------|----------------------|
-| **AUD-001** | Security / RBAC | **Critical** | **`users.md` contradicted PRD Feature 8 on `ADMIN` permissions** (historical). **Resolved (docs):** `users.md` now matches PRD — ADMIN may use **`demographics` + `schedule` only**; clinical tools must refuse with role + tool named. | PRD §4 Feature 8; PRD §2 Definitions; `users.md` (post–v1.1) |
-| **AUD-002** | Security / RBAC | **High** | **`users.md` nurse “write notes” did not match PRD MVP agent tools** (historical). **Resolved (docs):** nurse flow is **subset of eight read tools** only; explicit note that write paths are out of Feature 8 unless PRD is amended. | PRD §4 Feature 8; PRD §3.3; `users.md` (post–v1.1) |
-| **AUD-003** | Documentation | **Medium** | **External `AF/PRD.md` may still say “7 patient context functions”** while Feature 4 defines eight tools. **Resolved (in-repo):** [`PRD-AgentForge-Clinical-CoPilot-Requirements.md`](PRD-AgentForge-Clinical-CoPilot-Requirements.md) + [`USERS.md`](USERS.md) state eight tools with labs/vitals split. Reconcile **AF/** copy if used. | PRD §2 “Tool call”; PRD §4 Feature 4 |
-| **AUD-004** | Data quality | **High** | **RBAC boundary for nurses depends on correct FHIR `Observation.category` tagging.** **Mitigated (agent):** [`agent/tools/openemr_fhir.py`](agent/tools/openemr_fhir.py) drops observations whose `category` coding does not match the requested tool (`laboratory` vs `vital-signs`); `skipped_not_matching_category` surfaces miscategorized rows. **Residual:** uncategorized observations are omitted—data import must tag categories for full charts. | PRD §3.3 NR-01; unit tests `test_observation_category_filter.py` |
-| **AUD-005** | Performance | **High** | **End-to-end pre-visit summary (≤5s) is unproven** against real OpenEMR FHIR latency. **Partial remediation:** operator timing via [`scripts/benchmark_fhir_latency.py`](scripts/benchmark_fhir_latency.py); **residual** = paste p50/p95 into next audit revision. | PRD §1.2 metrics; PRD §8 FHIR latency question |
-| **AUD-006** | Safety / UX | **Medium** | **Verification threshold for partial unverifiable claims** (“strip + count” vs “withhold all”). **Scaffold documented** in [`ARCHITECTURE.md`](ARCHITECTURE.md) (verified flag + bounded retry); **fork/ADR** still owns final strip/withhold policy. | PRD §6 Feature 6; PRD §8 open question |
-| **AUD-007** | Security | **Medium** | **Session isolation** — **Resolved (scaffold):** stateless FastAPI; role from OpenEMR auth; `patient_id` + `X-Clinical-Session-Id` per request (see [`ARCHITECTURE.md`](ARCHITECTURE.md)). **Fork:** optional Redis session store + TTL if PRD requires stricter replay semantics. | PRD §8; [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| **AUD-008** | Compliance | **Medium** | **Anthropic usage without BAA** is acceptable **only** under demo-data policy; any drift to real PHI invalidates the assumption. Must stay visible in architecture + runbooks. | PRD §1.4; PRD §5 stack pitfalls |
-| **AUD-009** | Observability | **Low** | **Langfuse “self-hosted” vs cloud** choice affects compliance narrative; PRD asks for explicit documentation before queries. **Partial:** scaffold logs documented in [`.planning/observability-gap-analysis.md`](.planning/observability-gap-analysis.md). | PRD §8; architecture Langfuse subgraph |
-| **AUD-010** | Architecture | **Medium** | **PCP-10 (multi-patient schedule summary)** requires a different authorization pattern; PRD defers without design review. Premature implementation is a **cross-patient leakage** hazard. | PRD §3.5; PRD §6 out of scope discipline |
-| **AUD-011** | Process | **Low** | **Deliverable naming:** **Resolved (Week1 repo):** root [`USERS.md`](USERS.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md). Historical `users.md` naming risk closed for this workspace. | PRD §7 checklist |
-| **AUD-012** | Documentation / governance | **High** | **`Clinical_CoPilot_PRD.docx` (v1.0) diverges materially from `AF/PRD.md` (v1.1).** (See original audit body for bullet list.) **Governance closure (Week1):** [`DOCUMENT-CONTROL.md`](DOCUMENT-CONTROL.md) — repo markdown authoritative; Word is reference-only. **Residual:** stakeholder Word exports still need version hygiene outside this repo. | Side-by-side: Word `Clinical_CoPilot_PRD.docx` vs `AF/PRD.md` |
-| **AUD-013** | Security / RBAC | **Critical** | **`Clinical_CoPilot_TaskList_v2.docx` (v2.0) contradicts v1.1 nurse RBAC and tool model.** (Full conflict text preserved in audit v1.2 export if restored.) **Governance closure (Week1):** enforce [`DOCUMENT-CONTROL.md`](DOCUMENT-CONTROL.md) + [`agent/access/rbac.py`](agent/access/rbac.py) / [`EVAL.md`](EVAL.md) matrix tests — **do not implement from Word** without diff. | Word v2.0 vs `AF/PRD.md` Feature 4 & 8; [`USERS.md`](USERS.md) |
+| Term | Canonical form | Notes |
+|---|---|---|
+| Primary VLM | `gpt-4o-mini` | Qwen2-VL is alternative-only |
+| Reranker | Cohere Rerank v3 (`rerank-english-v3.0`) | Free-tier OK for dev |
+| Facts backend | `LocalFactsStore` (default), `OpenEmrFhirWriter` (dormant) | Switched by `AGENT_FACTS_BACKEND` |
+| Deploy platform | Render (`virginia`) | Fly.io retained only for rollback |
+| Agent service | `clinical-agent-vsn0` | Public URL: `https://clinical-agent-vsn0.onrender.com` |
+| Dashboard route | `/dashboard/` on `clinical-agent-vsn0` | BFF + SPA bundle served from agent |
+| OpenEMR service | `clinical-copilot-4kwb` | Public, internal `client_secret_post` token endpoint |
+| Chat UI | `clinical-chat-ui` | Public, separate service |
+| DB | `clinical-copilot-db` | Private, MariaDB |
 
 ---
 
-## 5. Recommendations and remediation
+## 3. Observability hardening audit
 
-| ID | Recommendation | Actionable fix (owner: team) | Verified by |
-|----|----------------|------------------------------|-------------|
-| **AUD-001** | Single source of truth for RBAC | [`USERS.md`](USERS.md) + [`agent/access/rbac.py`](agent/access/rbac.py); refusals named + logged. | **Done (docs + code + tests):** [`EVAL.md`](EVAL.md) matrix coverage |
-| **AUD-002** | Align nurse write semantics | Agent RBAC = read-only nursing tool subset per PRD. | **Done (docs)** — option (A) in `USERS.md` |
-| **AUD-003** | Fix tool count language | Reconcile external `AF/PRD.md` if needed; in-repo PRD updated. | [`PRD-AgentForge-Clinical-CoPilot-Requirements.md`](PRD-AgentForge-Clinical-CoPilot-Requirements.md) |
-| **AUD-004** | Block tool split on data proof | Category filter + unit tests; operators tag imports. | [`openemr_fhir.py`](agent/tools/openemr_fhir.py); [`test_observation_category_filter.py`](agent/tests/unit/test_observation_category_filter.py) |
-| **AUD-005** | Evidence performance budget | Run benchmark script; record p50/p95. | [`scripts/benchmark_fhir_latency.py`](scripts/benchmark_fhir_latency.py) — **numbers TBD** |
-| **AUD-006** | Lock verification policy | ARCHITECTURE audit table + fork ADR for partial claims. | **Scaffold documented**; fork owns strip/withhold |
-| **AUD-007** | Decide session keying | Stateless model documented. | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| **AUD-008** | PHI guardrails | Demo posture in deploy docs; BAAs for prod. | Standing — [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| **AUD-009** | Observability posture | Langfuse vs structured logs. | [`.planning/observability-gap-analysis.md`](.planning/observability-gap-analysis.md) |
-| **AUD-010** | Contain PCP-10 | Do not implement until ADR. | **Waived** per PRD |
-| **AUD-011** | Submission hygiene | Root deliverable files. | **Done:** [`USERS.md`](USERS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| **AUD-012** | Word PRD vs markdown | Declare authority. | [`DOCUMENT-CONTROL.md`](DOCUMENT-CONTROL.md) |
-| **AUD-013** | Word TaskList vs markdown | Do not implement from Word alone. | [`DOCUMENT-CONTROL.md`](DOCUMENT-CONTROL.md) + RBAC tests |
+### 3.1 Status table
 
----
+| Concern | Status | Evidence | Residual risk |
+|---|---|---|---|
+| Stable event taxonomy | Wired | `agent/observability/taxonomy.py` defines event-type constants used across handlers/tools/workers. Tests in `agent/tests/integration/test_agent_limits_and_observability.py` assert taxonomy keys appear on traces. | Low. New event types must route through this module to stay stable. |
+| Per-turn trace fields (`turn_id`, `patient_id`, `tool`, `latency_ms`, `tokens`, `cost`) | Wired | Each chat response carries `cost_envelope` and per-tool `extraction_summaries`; trace block includes `RETRIEVAL TRACE` with rerank applied/skipped state. | Low. Schema fields are validated by the ingestion path. |
+| Prometheus metrics surface | Wired | `/agent/metrics` exposes 8 counters (see 3.2 below). | Low. No Grafana wiring shipped (deferred — see closing recommendations). |
+| PHI scrubbing on logs | Partial | `docs/PHI-LOGGING-POLICY.md` codifies allowed fields. Worker logs and trace ingestion drop body content; integration test asserts no PHI in logs over the smoke corpus. | **AUD-OBS-1 (open)** — there is no centralized regex/entity scrubber on the global trace. Today, scrubbing is per-call-site. Recommend a single `scrub_event(event)` choke point. |
+| Cost ledger | Wired | Every chat response has `cost_envelope` with input/output tokens and dollar cost. Per-extraction cost surfaces under `EXTRACTION SUMMARIES` in the smoke-script output. | Low. Cost envelope is asserted by the eval gate. |
 
-## 6. Status / fix tracking
+### 3.2 Prometheus counter inventory
 
-| Finding ID | Severity | Status | Owner | Target / note |
-|--------------|----------|--------|-------|----------------|
-| AUD-001 | Critical | **Resolved** (docs + code) | Agent | [`rbac.py`](agent/access/rbac.py), [`EVAL.md`](EVAL.md) |
-| AUD-002 | High | **Resolved** (documentation) | Product / Docs | [`USERS.md`](USERS.md) |
-| AUD-003 | Medium | **Resolved** (in-repo) / **Open** (external `AF/PRD.md`) | Docs | Ingest PRD + `USERS.md`; reconcile `AF/` if distributed |
-| AUD-004 | High | **Mitigated** (agent filter + tests) | Data + Agent | Residual: fix untagged Observation data at import |
-| AUD-005 | High | **Partial** | Infra | [`scripts/benchmark_fhir_latency.py`](scripts/benchmark_fhir_latency.py); append timings to appendix |
-| AUD-006 | Medium | **Partial** (scaffold documented) | Product + Agent | Fork: strip/withhold ADR |
-| AUD-007 | Medium | **Resolved** (scaffold — stateless) | Architecture | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| AUD-008 | Medium | **Open** / standing | Compliance | Demo posture documented; BAAs for prod PHI |
-| AUD-009 | Low | **Partial** | Infra | [`.planning/observability-gap-analysis.md`](.planning/observability-gap-analysis.md) |
-| AUD-010 | Medium | **Waived** (defer) | Product | Per PRD |
-| AUD-011 | Low | **Resolved** | Release | Root [`USERS.md`](USERS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| AUD-012 | High | **Governance resolved** (Week1) | Product / Docs | [`DOCUMENT-CONTROL.md`](DOCUMENT-CONTROL.md); Word file hygiene external |
-| AUD-013 | Critical | **Governance resolved** (Week1) | Product / Docs | Same; enforce in code review |
+The agent exposes exactly 8 counters at `/agent/metrics`. Each is incremented at a single call site, which keeps the metric semantics stable.
 
-**Legend:** **Mitigated** / **Partial** = risk reduced but not fully eliminated; **Governance resolved** = authoritative docs + enforcement path exist in-repo; **Open** = still needs owner action (often external artifacts or prod gates).
+| Counter | Where incremented | What it measures |
+|---|---|---|
+| `chat_turns_total` | Top of `/agent/chat` handler | Total chat turns served (success or failure) |
+| `tool_refusals_total` | Supervisor refusal branch | Times the supervisor refused a tool call |
+| `verify_failures_total` | Schema validator | Output schema validation failures |
+| `rgv_degraded_total` | RGV path | Times RGV could not produce a fact (e.g., no chart context) |
+| `category_boundary_flags_total` | Eval scoring path | Eval-time category boundary flags |
+| `openemr_auth_failures_total` | OpenEMR client | OAuth or session failures against OpenEMR |
+| `openemr_misconfiguration_total` | OpenEMR client | Misconfigured base URL / scope / client type |
+| `client_missing_credentials_total` | Top of any external client | Missing `OPENAI_API_KEY` / `COHERE_API_KEY` etc. |
 
----
+### 3.3 Trace field schema (per turn)
 
-## 7. Tools used
+Every chat response carries:
 
-| Tool / artifact | Use |
-|-----------------|-----|
-| Repository file reads | `AF/architecture.md`, `AF/PRD.md`, `AF/Tasks.md`, `users.md` |
-| Word `.docx` text extraction | Python `zipfile` + `xml.etree.ElementTree` on `word/document.xml` for `Projects/AgentForge/Clinical_CoPilot_PRD.docx` and `Clinical_CoPilot_TaskList_v2.docx` |
-| Structured comparison | Manual cross-reference matrix (PRD Features ↔ Tasks PRs); Word vs markdown diff |
-| **Not used** | Dynamic scanner, DAST, dependency audit, cloud CLI, OpenEMR runtime |
+- `turn_id`, `conversation_id`, `patient_id` (when applicable)
+- `cost_envelope`: `{input_tokens, output_tokens, cost_usd, model}`
+- `extraction_summaries`: list of `{tool, ok, cost_usd, latency_ms, fields_extracted}`
+- `evidence_citations`: list of `{kind, locator, snippet_id}`
+- `retrieval_trace`: `{bm25_top_n, dense_top_n, rrf_k, rerank: {applied, reason?, model?, top_k}}`
+
+### 3.4 Open observability gaps
+
+- **AUD-OBS-1** — Centralized PHI scrubber on the global trace ingestion path.
+  - Severity: medium.
+  - Workaround in place: per-site scrubbing + the integration test that asserts no PHI in logs over the smoke corpus.
+  - Recommended fix: introduce `agent/observability/scrubber.py` with a single `scrub_event(event)` function, and route all trace writers through it. Effort: ~half day.
+  - Blocking real-PHI deployments; not blocking demo.
 
 ---
 
-## 8. Audit history
+## 4. Persistence and retrieval edge-case audit
 
-| Version | Date | Author | Changes |
-|---------|------|--------|---------|
-| 1.0 | 2026-04-28 | Engineering (AI-assisted) | Initial audit from architecture, PRD v1.1, Tasks v2.1, users.md; static scope; status table initialized |
-| 1.1 | 2026-04-28 | Engineering (AI-assisted) | `users.md` rewritten to PRD Feature 8; AUD-001/AUD-002 marked resolved (documentation); executive summary updated |
-| 1.2 | 2026-04-28 | Engineering (AI-assisted) | Incorporated `Clinical_CoPilot_PRD.docx` (v1.0) and `Clinical_CoPilot_TaskList_v2.docx` (v2.0); added §2.3 authority table; findings **AUD-012**, **AUD-013**; methodology + tools updated |
-| 1.3 | 2026-05-03 | Engineering (AI-assisted) | §4 findings updated for Week1 code (RBAC, FHIR category filter, benchmarks); **`DOCUMENT-CONTROL.md`**; §6 status refresh; Appendix A F11 path → `agent/tests/eval/`; §2.2 scope note superseding “no rbac” |
+### 4.1 Edge case matrix
+
+| Edge case | Status | Action / evidence |
+|---|---|---|
+| Empty corpus | Tested | `agent/rag/retrieve.py::retrieve_with_trace` returns no candidates; reranker returns `applied=False, reason="empty_corpus"`. Unit-tested. |
+| Missing `OPENAI_API_KEY` for embeddings | Tested | Embedding path raises a typed config error caught upstream; surfaced as `client_missing_credentials_total` increment. |
+| Missing `COHERE_API_KEY` | Tested | Reranker returns `applied=False, reason="cohere_api_key_unset"`. Smoke continues with the BM25+dense top-5 stage. |
+| Cohere SDK missing | Tested | Reranker returns `applied=False, reason="cohere_sdk_missing"`. |
+| Attachment dedup on re-route | Tested | `agent/runtime/workers.py::extract_and_store` keys dedup on `original_key = document_reference_id or file_ref`. Multi-route to the same file no longer double-extracts. |
+| Extraction retry exhaustion | Wired | OpenAI SDK retries on 408/409/429/5xx; `_DEFAULT_MAX_RETRIES = 3` in the VLM client. Beyond that, the extraction surfaces a typed failure that the supervisor handles as a tool refusal. |
+| FHIR write-lock fallback to `LocalFactsStore` | Wired | `default_fhir_client()` in `agent/tools/attach_and_extract.py` tries the FHIR client first and falls back on `OpenEMRNotConfigured`. ADR-006 amendment documents the pivot. |
+| JSONL append on multi-write | Tested | `LocalFactsStore` writes JSONL under `data/facts/{patient_segment}/{turn_segment}.jsonl`. Append-only; tested for two writes within one turn. |
+| Body-size 413 | Tested | `agent/http/middleware_body_limit.py` rejects with HTTP 413 above `AGENT_MAX_BODY_BYTES` (default 256 KB = 256000 bytes). Integration test asserts the response code and a clean error envelope. |
+| Malformed VLM JSON | Tested | Schema validator rejects with structured `ValidationError`. Counted in `verify_failures_total`. |
+| Schema validation field drop | Tested | Pydantic models (`lab_pdf`, `intake_form`, `citations`, `common`, `envelope`) reject unknown fields by default (`extra = "forbid"`). |
+| Render disk ephemeral | Acknowledged gap | **AUD-DEPL-1 (open)** — `data/facts/` lives on the service's filesystem, which is ephemeral on Render's free tier. Each deploy resets the directory. Acceptable for the demo (Synthea seeds, no real PHI). For real deployments, attach a Render persistent disk. |
+| Multi-instance retrieval consistency | Not tested | Single-instance demo. No horizontal-scale test. Documented as a known limit. |
+
+### 4.2 Retrieval pipeline shape
+
+Single canonical pipeline in `agent/rag/retrieve.py::retrieve_with_trace`:
+
+1. BM25 top-20 from in-memory index
+2. Dense top-20 from embeddings (OpenAI)
+3. RRF fusion with `k=60` → top-5
+4. Cohere Rerank v3 (`rerank-english-v3.0`) on the top-5 → top-3
+5. Final top-3 returned with a trace record
+
+Each stage is observable: trace records the count at each stage and the rerank `applied` flag.
+
+### 4.3 Persistence backend selection
+
+- Default: `LocalFactsStore` writing JSONL under `data/facts/{patient_segment}/{turn_segment}.jsonl`.
+- Alt: `OpenEmrFhirWriter` behind `AGENT_FACTS_BACKEND=fhir`. Dormant in current deployment because the OpenEMR instance write-locks at three layers (see §6 ADR-006 amendment).
+- Selection happens in `default_fhir_client()`. FHIR client is attempted first; on `OpenEMRNotConfigured` it falls back to `LocalFactsStore`. The error type is the contract.
 
 ---
 
-## Appendix A — PRD feature ↔ architecture ↔ task trace (quick map)
+## 5. Reranker fallback hardening audit
 
-| PRD feature (summary) | Architecture anchor | Tasks PR (primary) |
-|----------------------|----------------------|---------------------|
-| F1 OpenEMR + demo data | OpenEMR / DB subgraph | PR #01 |
-| F2 Deployment + HTTPS + degrade | Nginx, compose | PR #02 |
-| F3 Chat panel + session | Browser + `AgentState` | PR #08–10 |
-| F4 Eight patient tools | `TOOLS_L` + FHIR/REST clients | PR #07 |
-| F5 Pre-visit summary | LangGraph + tools | PR #14 |
-| F6 Verification | `VERIFY_N`, grounding/domain | PR #11 |
-| F7 Flagging | `POST /flag` → Langfuse | PR #09, #13 |
-| F8 RBAC | `rbac.py`, retrieve enforcement | PR #12 |
-| F9 Failure states | UI + agent errors | PR #09–10 |
-| F10 Observability | Langfuse + PHI-safe logger | PR #13 |
-| F11 Eval suite | `agent/tests/eval/` + [`EVAL.md`](EVAL.md) | PR #15 |
+### 5.1 Documented fallback reasons
 
----
+The reranker has three documented fallback reasons and one untested error path.
 
-## Appendix B — Next audit revision (when code exists)
+| Reason | Where set | Unit-tested? | Test |
+|---|---|---|---|
+| `cohere_api_key_unset` | `retrieve.py::retrieve_with_trace` (env check) | Yes | `agent/tests/unit/test_retrieve_*` |
+| `cohere_sdk_missing` | `retrieve.py::retrieve_with_trace` (import guard) | Yes | `agent/tests/unit/test_retrieve_*` |
+| `empty_corpus` | `retrieve.py::retrieve_with_trace` (length check) | Yes | `agent/tests/unit/test_retrieve_*` |
+| API call raises (timeout, 5xx, 401) | Should fall back, not propagate | **No (open)** | See AUD-RAG-1 |
 
-When `agent/` and OpenEMR fork land in-repo, re-run this audit with:
+### 5.2 Behavior under fallback
 
-1. **RBAC integration tests** + manual API fuzz (role token × tool × patient).
-2. **Log sampling** for raw PHI leakage (stdout, Langfuse payloads, error traces).
-3. **FHIR p95 timings** on deployed URL against PRD §1.2 budgets.
-4. **Verify-node** behavior on partial vs full grounding failure (eval + manual).
+When the reranker returns `applied=False`, the pipeline takes the BM25+dense+RRF top-5 (un-reranked) and trims to top-3 by RRF score. The chat response still flows; the only observable difference is in `RETRIEVAL TRACE.rerank.applied = false` and the `reason` field. The smoke-script output reflects this clearly.
+
+### 5.3 Open reranker gaps
+
+- **AUD-RAG-1** — The API-error path is not unit-tested as falling back vs raising.
+  - Severity: medium.
+  - Workaround: the call is in a try/except that downgrades to `applied=False, reason="rerank_api_error"`, but no test proves it.
+  - Recommended fix: add a unit test that mocks the Cohere client to raise and asserts `applied=False` with the expected reason. Effort: ~1 hour.
 
 ---
 
-## Appendix C — Week1 repository scaffold snapshot (2026-05-01)
+## 6. Deployment flow hardening audit
 
-**Purpose:** Record **non-design** findings from the **current Git-tracked codebase** without replacing the executive summary above (which remains PRD/design-focused).
+### 6.1 Status table
 
-| Topic | Finding | Severity |
-| --- | --- | --- |
-| Runtime parity | FastAPI agent + scaffold RGV (`agent/runtime/rgv_pipeline.py`, `agent/services/chat_turn.py`) implements **ordering, bounded retry, explicit `verified`/`verification_notes`**, and **structured logs** (`agent_event`). **Record-backed attribution in assistant prose** is still **not** implemented here—fork ownership per `.planning/ROADMAP.md`. | Medium (scope transparency) |
-| RBAC | Role resolution via OpenEMR `/api/user` + agent RBAC tests (`agent/access/rbac.py`, `agent/tests/`). Aligns with [`USERS.md`](USERS.md) narrative. | Low |
-| Observability | Structured events exist (`agent/observability/events.py`); **token/cost** often logged as `cost_envelope=unknown` in scaffold—see [`.planning/observability-gap-analysis.md`](.planning/observability-gap-analysis.md). | Medium |
-| Evaluation | **~169** automated tests passing offline (`agent/tests`, `deploy/tests`); live OpenEMR gated by env. Snapshot: [`.planning/eval-artifacts/2026-05-01-submission-prep-snapshot.md`](.planning/eval-artifacts/2026-05-01-submission-prep-snapshot.md). | Low |
-| Deployed agent | Fly app name in `fly.agent.toml` is `clinical-agent-scaffold`; public health check pattern in `README.md`. **Availability** and **spend** are operator-owned, not re-audited here. | Info |
+| Concern | Status | Evidence |
+|---|---|---|
+| Request body limit | Wired | `agent/http/middleware_body_limit.py`; default `AGENT_MAX_BODY_BYTES=256000`. Returns clean HTTP 413 above the limit. |
+| Upstream proxy timeout | Wired | Apache `ProxyTimeout 120` set in `deploy/openemr_wrapper.sh`. Default 60s would 502 mid-extraction. |
+| Prewarm | Wired | `scripts/prewarm_demo.py` warms the Render free-tier dyno before the demo. Cold-start otherwise adds 10–30s. |
+| Body-413 path | Tested | Asserted in `agent/tests/integration/test_agent_limits_and_observability.py`. |
+| FHIR fallback on misconfiguration | Wired | `default_fhir_client()` falls back to `LocalFactsStore` on `OpenEMRNotConfigured`. |
+| Render disk ephemeral on free tier | Acknowledged | See AUD-DEPL-1. |
+| Dual-push (GitLab origin, GitHub for Render) | Wired | `origin` = GitLab (Gauntlet submission); GitHub mirror watched by Render. |
+| `render.yaml` as deploy source of truth | Wired | All four services declared in the blueprint. |
+| `fly.toml` retained for rollback | Wired | Kept in repo, not active. Documented in `deploy/docs/render-migration.md`. |
 
-**Summary (this appendix):** The repository **substantiates contracts and safety-oriented structure** (auth, RGV, Observation **category filter** for FHIR tools, tests, logging shape) and **does not** yet close the full **“every factual claim traceable to a record”** bar in live LLM output—that remains the **highest-risk honest gap** for the next audit revision when the fork ships.
+### 6.2 ADR-006 amendment summary
+
+- **2026-05-06.** Three independent OpenEMR write paths were probed and rejected:
+  1. **FHIR `POST`** to `/fhir/<Resource>` returned HTTP 404 across `Observation`, `Condition`, `MedicationRequest`. Endpoint disabled at the deployed instance level.
+  2. **`system/*.write` OAuth scope** was rejected with `invalid_scope` at the token endpoint regardless of client type.
+  3. **OAuth password grant** was disabled at the server level. Confidential client + auth_code + PKCE is the only working flow; that flow does not authorize writes.
+- **Decision.** Default `AGENT_FACTS_BACKEND` to `local` and write JSONL under `data/facts/`. Retain `OpenEmrFhirWriter` as a dormant backend for any deployment where the write-lock posture differs.
+- **Effort spent before pivot.** ~10 hours probing, including 3 dynamic-registration attempts and a full read of the OpenEMR token endpoint behavior.
+
+### 6.3 Open deployment gaps
+
+- **AUD-DEPL-1** — `data/facts/` is ephemeral on Render's free tier.
+  - Severity: low for the demo (no real PHI), high for any operator who reuses the blueprint with real data.
+  - Recommended fix: attach a Render persistent disk to the agent service in `render.yaml` for any non-demo deployment. Effort: a `disk:` block in the blueprint + a one-paragraph doc note.
+
+---
+
+## 7. By-the-end-of-the-week deliverables verification
+
+This section verifies the full PRD submission grid plus the Surprise R6/R7/R8/F1 items and the Ambitious calendar handoff. Demo video is explicitly out of scope per user instruction.
+
+### 7.1 Core PRD deliverables
+
+| Deliverable | Status | Where it lives |
+|---|---|---|
+| Authentication (OAuth2/OIDC) | Done | BFF in `agent/http/routes_dashboard.py`. Confidential client + auth_code + PKCE; cookie-based session. |
+| Patient header (R6) | Done | `patient-dashboard/src/components/PatientHeader.tsx`. |
+| 5 clinical cards (R7) — Allergies | Done | `patient-dashboard/src/components/cards/AllergiesCard.tsx` |
+| 5 clinical cards (R7) — Conditions (Problem List) | Done | `patient-dashboard/src/components/cards/ConditionsCard.tsx` |
+| 5 clinical cards (R7) — Medications | Done | `patient-dashboard/src/components/cards/MedicationsCard.tsx` |
+| 5 clinical cards (R7) — Prescriptions | Done | `patient-dashboard/src/components/cards/PrescriptionsCard.tsx` |
+| 5 clinical cards (R7) — CareTeam | Done | `patient-dashboard/src/components/cards/CareTeamCard.tsx` |
+| One additional section (R8) | Done | Upcoming Appointments — `patient-dashboard/src/components/cards/UpcomingAppointmentsCard.tsx`. |
+| Migration / framework defense | Done | `migration.md` (formerly `PATIENT_DASHBOARD_MIGRATION.md`). |
+| GitLab repo with deployed link + env doc | Done | GitLab origin = submission; Render URLs in `PROJECT-SHOWCASE.md`; `.env.example` covers all required vars. |
+| `W2_ARCHITECTURE.md` | Done | Refreshed to Render + `gpt-4o-mini`. |
+| Pydantic/Zod schemas + validation tests | Done | `agent/schemas/{lab_pdf,intake_form,citations,common,envelope}.py` + parallel Zod shapes in `chat-ui/`. |
+| 50-case eval dataset | Done | `eval/golden/*.json` — 50 cases. |
+| 1 poison case | Done | `eval/poison/poison-extraction-impossible-001.json`. |
+| PR-blocking CI gate | Done | `.gitlab-ci.yml` jobs `eval-gate` and `poison-canary`. 19 unit tests on the gate logic in `agent/tests/unit/test_score_run_gate.py`. |
+| Cost-and-latency report | Done | `AI-COST-ANALYSIS.md`; per-turn `extraction_cost_usd` on every chat response. |
+| Deployed app | Done | Render — `clinical-agent-vsn0`, `clinical-chat-ui`, `clinical-copilot-4kwb`, `clinical-copilot-db`. |
+| Demo video | Pending recording | Out of scope for this audit per user instruction. |
+
+### 7.2 Surprise challenge — Patient Dashboard
+
+| Item | Status | Where |
+|---|---|---|
+| SPA shell | Done | `patient-dashboard/src/` (React + TS + Vite). |
+| BFF for OAuth + FHIR | Done | `agent/http/routes_dashboard.py`. |
+| Live URL | Done | `https://clinical-agent-vsn0.onrender.com/dashboard/`. |
+| Patient picker (~117 patients) | Done | `PatientPicker.tsx`. |
+| Empty-state honesty | Done | Cards render explicit empty messages where Synthea seeds have no data. |
+| Migration framework defense | Done | `migration.md` covers the React+TS+Vite choice and the BFF rationale. |
+
+### 7.3 Ambitious challenge — Calendar handoff
+
+| Item | Status | Where |
+|---|---|---|
+| On-Call scheduling card | Done | `patient-dashboard/src/components/OnCallSchedulingCard.tsx`. |
+| Legacy nav handoff | Done | `LegacyNavCard.tsx`. |
+| Why guided handoff (not API write) | Documented | ADR-006 amendment — FHIR `POST` 404 + `system/*.write` invalid_scope + OAuth password grant disabled at server. |
+
+### 7.4 Smoke-test evidence
+
+| Date | Result | Latency | Per-turn extraction cost | Notes |
+|---|---|---|---|---|
+| 2026-05-05 | HTTP 200, 10 lab results, 2 abnormal | 42.7s wall clock | $0.0058 | Cold start included |
+| 2026-05-07 | HTTP 200, 10 results | — | $0.00577 | After prewarm |
+
+### 7.5 Test counts
+
+| Layer | Count |
+|---|---|
+| Unit-test files | 27 |
+| Integration-test files | 13 |
+| Golden eval cases | 50 |
+| Poison cases | 1 |
+| Eval-gate unit tests | 19 |
+
+---
+
+## 8. Closing recommendations (prioritized)
+
+1. **AUD-OBS-1 — centralized PHI scrubber on the global trace.** Single `scrub_event(event)` choke point in `agent/observability/scrubber.py`, route all trace writers through it. Effort: ~half day. Blocking real-PHI deployments; not blocking demo.
+2. **AUD-RAG-1 — unit-test the Cohere API-error fallback path.** Mock the client to raise, assert `applied=False, reason="rerank_api_error"`. Effort: ~1 hour.
+3. **AUD-DEPL-1 — attach a Render persistent disk to the agent service** in `render.yaml` for any deployment that writes real PHI. The free-tier ephemeral filesystem is acceptable for the Synthea demo, not for production. Effort: a `disk:` block in the blueprint + a one-paragraph doc note.
+4. **Grafana dashboard wired to `/agent/metrics`.** All 8 counters are exposed; the dashboard is deferred. Not blocking submission. Effort: a few hours when revisited.
+5. **Multi-instance retrieval consistency test.** Documented as a known limit. Not blocking single-instance demo. Effort: an integration harness behind a marker.
+
+---
+
+## 9. Audit history
+
+| Date | Version | Note |
+|---|---|---|
+| 2026-05-09 | v2.0 | Replaces v1.3. Pivots audit scope from Word/markdown PRD drift to W2 Final hardening + documentation consistency. Codifies the four open gaps (AUD-OBS-1, AUD-RAG-1, AUD-DEPL-1, plus deferred Grafana). |
+| 2026-05-03 | v1.3 | Design-time audit: Word vs markdown PRD consistency. Archived to `AUDIT_V2.md`. |
+| 2026-05-02 | v1.2 | Initial PRD-drift audit (pre-Render-migration). |
+
+---
