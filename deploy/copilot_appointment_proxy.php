@@ -8,31 +8,8 @@
  * cross-origin CSRF + per-build URL pre-fill quirks) by inserting directly
  * into openemr_postcalendar_events using the legacy PHP session for auth.
  *
- * Usage (GET — convenient for SPA new-tab navigation):
- *
- *   /interface/copilot_appointment_proxy.php
- *     ?site=default
- *     &date=YYYY-MM-DD
- *     &startime=HH:MM
- *     &duration=3600                  (seconds; default 3600 = 1 hour)
- *     &fhir_patient_id=<UUID>         (mapped → openemr.patient_data.pid)
- *     &description=<URL-encoded text> (becomes pc_hometext / Comments)
- *     &title=<URL-encoded text>       (becomes pc_title; default "On-Call Video Visit")
- *
- * Auth: requires an active OpenEMR PHP session ($_SESSION['authUser']).
- * If unauthenticated → redirect to login.php?site=<site>.
- *
- * Security: this endpoint creates data on GET, which is normally a CSRF
- * anti-pattern. Mitigations:
- *   (a) requires authenticated PHP session,
- *   (b) Referer must match an allow-listed SPA origin OR be absent
- *       (privacy-mode browsers strip Referer; reject only when explicitly
- *       set to a non-allowed origin),
- *   (c) per-row audit log via SystemLogger.
- *
- * On success, renders an HTML confirmation page. Includes a link directly
- * to OpenEMR's tabbed UI with a CsrfUtils-generated token_main so the
- * clinician doesn't get bounced to the login form.
+ * On success, renders an HTML confirmation page with a CsrfUtils-generated
+ * token_main link to OpenEMR's tabs UI (no re-login prompt).
  *
  * Owned by the F1 ambitious-track flow (migration.md "Calendar handoff").
  */
@@ -43,19 +20,14 @@ use OpenEMR\Common\Csrf\CsrfUtils;
 use OpenEMR\Common\Logging\SystemLogger;
 use OpenEMR\Common\Uuid\UuidRegistry;
 
-// ---------------------------------------------------------------------------
 // 1. Auth gate
-// ---------------------------------------------------------------------------
 if (empty($_SESSION['authUser']) || empty($_SESSION['site_id'])) {
-    $loginUrl = '/interface/login/login.php?site='
-        . urlencode($_GET['site'] ?? 'default');
+    $loginUrl = '/interface/login/login.php?site=' . urlencode($_GET['site'] ?? 'default');
     header("Location: " . $loginUrl);
     exit;
 }
 
-// ---------------------------------------------------------------------------
 // 2. Allow-list Referer (lenient — empty Referer accepted on session auth).
-// ---------------------------------------------------------------------------
 $allowedOriginPrefixes = [
     'https://clinical-agent-sl9y.onrender.com/',
     'https://clinical-agent-vsn0.onrender.com/',
@@ -82,9 +54,7 @@ if ($refererPresent && !$refererAllowed) {
     exit;
 }
 
-// ---------------------------------------------------------------------------
 // 3. Input validation
-// ---------------------------------------------------------------------------
 $date          = trim($_GET['date'] ?? '');
 $startime      = trim($_GET['startime'] ?? '09:00');
 $duration      = (int)($_GET['duration'] ?? 3600);
@@ -113,9 +83,7 @@ if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     exit;
 }
 
-// ---------------------------------------------------------------------------
 // 4. Translate FHIR Patient.id UUID → OpenEMR numeric pid + display name
-// ---------------------------------------------------------------------------
 $uuidBytes = UuidRegistry::uuidToBytes($fhirPatientId);
 $pidRow = sqlQuery(
     "SELECT pid FROM patient_data WHERE uuid = ? LIMIT 1",
@@ -141,9 +109,7 @@ if ($patientDisplay === '') {
     $patientDisplay = "Patient #" . $pid;
 }
 
-// ---------------------------------------------------------------------------
 // 5. Compute end time
-// ---------------------------------------------------------------------------
 $startTimeFull = $startime . ':00';
 $startSecs = (int)substr($startime, 0, 2) * 3600 + (int)substr($startime, 3, 2) * 60;
 $endSecs   = $startSecs + $duration;
@@ -151,9 +117,12 @@ $endTime   = sprintf('%02d:%02d:00', intdiv($endSecs, 3600), intdiv($endSecs % 3
 
 $providerId = (int)($_SESSION['authUserID'] ?? 1);
 
-// ---------------------------------------------------------------------------
-// 6. INSERT appointment into openemr_postcalendar_events
-// ---------------------------------------------------------------------------
+// 6. INSERT appointment.
+//    pc_catid=5 (Office Visit) — universal default that OpenEMR's calendar
+//      always renders. Earlier value 9 was build-specific and may have been
+//      treated as hidden/unknown.
+//    pc_apptstatus='P' (Pending) — explicit so the calendar treats it as a
+//      real appointment, not a blank slot template.
 $insertSql = "
     INSERT INTO openemr_postcalendar_events (
         pc_catid, pc_aid, pc_pid, pc_title,
@@ -163,11 +132,11 @@ $insertSql = "
         pc_hometext, pc_apptstatus,
         pc_facility, pc_billing_location, pc_room
     ) VALUES (
-        9, ?, ?, ?,
+        5, ?, ?, ?,
         ?, ?, ?,
         0, '', 0,
         ?, ?, 0,
-        ?, '-',
+        ?, 'P',
         1, 1, ''
     )
 ";
@@ -195,28 +164,30 @@ $eid = sqlInsert($insertSql, [
     ]
 );
 
-// ---------------------------------------------------------------------------
-// 7. Build a "Open OpenEMR Calendar" link that uses the existing PHP session
-//    plus a CSRF token for the tabs UI. This avoids the login.php detour
-//    that would otherwise force the user to re-enter credentials.
-//
-//    OpenEMR's main_screen.php / tabs/main.php expects token_main URL param
-//    matching the session's CSRF token. CsrfUtils::collectCsrfToken() returns
-//    that same value (regenerated per-session at login).
-// ---------------------------------------------------------------------------
+// Read the inserted row back so the success page can show what's actually
+// in the DB. Helps diagnose "row inserted but calendar empty" cases caused
+// by pc_catid / pc_apptstatus / pc_aid filter mismatch.
+$verifyRow = sqlQuery(
+    "SELECT pc_eid, pc_catid, pc_aid, pc_pid, pc_title, pc_eventDate,
+            pc_startTime, pc_endTime, pc_apptstatus, pc_facility,
+            pc_hometext
+     FROM openemr_postcalendar_events
+     WHERE pc_eid = ? LIMIT 1",
+    [$eid]
+);
+
+// 7. Build the "Open OpenEMR Calendar" link with a CsrfUtils-generated
+//    token_main so OpenEMR's tabs UI accepts the request without prompting
+//    for a fresh login.
 $siteId = $_SESSION['site_id'];
 try {
     $tabToken = CsrfUtils::collectCsrfToken();
 } catch (\Throwable $e) {
     $tabToken = '';
 }
-
-// Primary link: directly into the tabs UI with the matching token. Falls back
-// to login.php if no token (which forces re-login but always works).
 if ($tabToken !== '') {
     $openCalendarUrl = '/interface/main/tabs/main.php?token_main='
-        . urlencode($tabToken)
-        . '&site=' . urlencode($siteId);
+        . urlencode($tabToken) . '&site=' . urlencode($siteId);
 } else {
     $openCalendarUrl = '/interface/login/login.php?site=' . urlencode($siteId);
 }
@@ -241,10 +212,13 @@ header('Content-Type: text/html; charset=utf-8');
            padding: 0 16px; color: #222; line-height: 1.5; }
     h1 { color: #1a73e8; margin-top: 0; }
     .ok { color: #1e7e34; font-size: 1.2em; }
-    .card { border: 1px solid #d9dee5; border-radius: 8px; padding: 16px; background: #f7f9fc; margin: 16px 0; }
+    .card { border: 1px solid #d9dee5; border-radius: 8px; padding: 16px;
+            background: #f7f9fc; margin: 16px 0; }
     .card dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
     .card dt { color: #555; }
     .card dd { margin: 0; font-weight: 500; }
+    .card pre { font-size: 0.85em; overflow-x: auto; margin: 8px 0 0; padding: 8px;
+                background: #fff; border: 1px solid #e0e3e8; border-radius: 4px; }
     .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
     .links a { padding: 8px 14px; background: #1a73e8; color: #fff; text-decoration: none;
                border-radius: 4px; font-size: 0.95em; }
@@ -264,6 +238,12 @@ header('Content-Type: text/html; charset=utf-8');
       <dt>Event id</dt><dd><?= $displayEid ?></dd>
     </dl>
   </div>
+
+  <details class="card">
+    <summary style="cursor: pointer; color: #555;">DB row verification (debug)</summary>
+    <pre><?= htmlspecialchars(print_r($verifyRow, true)) ?></pre>
+  </details>
+
   <p class="note">
     The appointment is now in OpenEMR's <code>openemr_postcalendar_events</code>
     table (row id <?= $displayEid ?>). The link below carries your existing
