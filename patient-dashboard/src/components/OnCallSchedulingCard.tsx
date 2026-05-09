@@ -196,7 +196,7 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
           <a
             href={proxyUrl}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
             style={primaryBtn}
           >
             Create On-Call Appointment →

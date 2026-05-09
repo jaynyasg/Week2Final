@@ -20,19 +20,20 @@
  *     &title=<URL-encoded text>       (becomes pc_title; default "On-Call Video Visit")
  *
  * Auth: requires an active OpenEMR PHP session ($_SESSION['authUser']).
- * If unauthenticated → redirect to login.php?site=<site>&restore_url=<self>.
+ * If unauthenticated → redirect to login.php?site=<site>.
  *
- * Security note: this endpoint creates data on GET, which is normally a
- * CSRF anti-pattern. Mitigations: (a) requires authenticated PHP session,
- * (b) Referer must match an allow-listed origin (the SPA), (c) per-row
- * audit log via SystemLogger. For a production deployment, convert to POST
- * + per-form CSRF token via OpenEMR's CsrfUtils.
+ * Security: this endpoint creates data on GET, which is normally a CSRF
+ * anti-pattern. Mitigations:
+ *   (a) requires authenticated PHP session,
+ *   (b) Referer must match an allow-listed SPA origin OR be absent
+ *       (privacy-mode browsers strip Referer; reject only when explicitly
+ *       set to a non-allowed origin),
+ *   (c) per-row audit log via SystemLogger.
+ * Production hardening would be POST + per-form CSRF token via CsrfUtils.
  *
  * Owned by the F1 ambitious-track flow (migration.md "Calendar handoff").
  */
 
-// OpenEMR's globals.php must come before anything else — it bootstraps
-// session + DB + helpers like sqlQuery/sqlInsert.
 require_once __DIR__ . "/globals.php";
 
 use OpenEMR\Common\Logging\SystemLogger;
@@ -42,7 +43,6 @@ use OpenEMR\Common\Uuid\UuidRegistry;
 // 1. Auth gate
 // ---------------------------------------------------------------------------
 if (empty($_SESSION['authUser']) || empty($_SESSION['site_id'])) {
-    $self = $_SERVER['REQUEST_URI'] ?? '/interface/copilot_appointment_proxy.php';
     $loginUrl = '/interface/login/login.php?site='
         . urlencode($_GET['site'] ?? 'default');
     header("Location: " . $loginUrl);
@@ -50,7 +50,9 @@ if (empty($_SESSION['authUser']) || empty($_SESSION['site_id'])) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Allow-list Referer (CSRF mitigation since this is a GET write)
+// 2. Allow-list Referer (CSRF mitigation since this is a GET write).
+//    Lenient on empty Referer — privacy-mode browsers strip it, and the
+//    authenticated session is the primary gate.
 // ---------------------------------------------------------------------------
 $allowedOriginPrefixes = [
     'https://clinical-agent-sl9y.onrender.com/',
@@ -59,14 +61,17 @@ $allowedOriginPrefixes = [
     'http://localhost:5173/',
 ];
 $referer = $_SERVER['HTTP_REFERER'] ?? '';
+$refererPresent = ($referer !== '');
 $refererAllowed = false;
 foreach ($allowedOriginPrefixes as $prefix) {
-    if ($referer !== '' && strpos($referer, $prefix) === 0) {
+    if ($refererPresent && strpos($referer, $prefix) === 0) {
         $refererAllowed = true;
         break;
     }
 }
-if (!$refererAllowed) {
+// Reject only when Referer is EXPLICITLY set to a non-allowed origin.
+// Empty Referer (privacy stripping) is accepted on session auth alone.
+if ($refererPresent && !$refererAllowed) {
     http_response_code(403);
     echo "Forbidden: this endpoint is callable only from the Clinical Co-Pilot SPA.\n";
     echo "Got Referer: " . htmlspecialchars($referer) . "\n";
@@ -75,6 +80,12 @@ if (!$refererAllowed) {
         ['referer' => $referer]
     );
     exit;
+}
+if (!$refererPresent) {
+    (new SystemLogger())->info(
+        'CopilotAppointmentProxy: empty Referer accepted on session auth alone',
+        ['user' => $_SESSION['authUser'] ?? '?']
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -180,10 +191,10 @@ $eid = sqlInsert($insertSql, [
 );
 
 // ---------------------------------------------------------------------------
-// 7. Redirect to the OpenEMR calendar focused on the booked date so the
-//    clinician sees their newly-created appointment immediately.
+// 7. Redirect to OpenEMR's main screen so the clinician sees their
+//    newly-created appointment in the calendar.
 // ---------------------------------------------------------------------------
-$calendarUrl = '/interface/main/main_screen.php?site='
+$mainUrl = '/interface/main/main_screen.php?site='
     . urlencode($_SESSION['site_id']);
-header("Location: " . $calendarUrl);
+header("Location: " . $mainUrl);
 exit;
