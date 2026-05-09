@@ -29,7 +29,10 @@
  *       (privacy-mode browsers strip Referer; reject only when explicitly
  *       set to a non-allowed origin),
  *   (c) per-row audit log via SystemLogger.
- * Production hardening would be POST + per-form CSRF token via CsrfUtils.
+ *
+ * On success, renders an HTML confirmation page (NOT a redirect to
+ * main_screen.php — that path requires a per-login token_main URL param
+ * that we don't have access to from the proxy context).
  *
  * Owned by the F1 ambitious-track flow (migration.md "Calendar handoff").
  */
@@ -50,13 +53,11 @@ if (empty($_SESSION['authUser']) || empty($_SESSION['site_id'])) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Allow-list Referer (CSRF mitigation since this is a GET write).
-//    Lenient on empty Referer — privacy-mode browsers strip it, and the
-//    authenticated session is the primary gate.
+// 2. Allow-list Referer (lenient — empty Referer accepted on session auth).
 // ---------------------------------------------------------------------------
 $allowedOriginPrefixes = [
     'https://clinical-agent-sl9y.onrender.com/',
-    'https://clinical-agent-vsn0.onrender.com/', // legacy URL kept for safety
+    'https://clinical-agent-vsn0.onrender.com/',
     'http://localhost:8000/',
     'http://localhost:5173/',
 ];
@@ -78,12 +79,6 @@ if ($refererPresent && !$refererAllowed) {
         ['referer' => $referer]
     );
     exit;
-}
-if (!$refererPresent) {
-    (new SystemLogger())->info(
-        'CopilotAppointmentProxy: empty Referer accepted on session auth alone',
-        ['user' => $_SESSION['authUser'] ?? '?']
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -133,6 +128,19 @@ if (!$pidRow || empty($pidRow['pid'])) {
 }
 $pid = (int)$pidRow['pid'];
 
+// Lookup display name for the success page (best-effort).
+$nameRow = sqlQuery(
+    "SELECT fname, lname FROM patient_data WHERE pid = ? LIMIT 1",
+    [$pid]
+);
+$patientDisplay = trim(
+    preg_replace('/\d+$/', '', trim($nameRow['fname'] ?? '')) . ' ' .
+    preg_replace('/\d+$/', '', trim($nameRow['lname'] ?? ''))
+);
+if ($patientDisplay === '') {
+    $patientDisplay = "Patient #" . $pid;
+}
+
 // ---------------------------------------------------------------------------
 // 5. Compute end time
 // ---------------------------------------------------------------------------
@@ -145,8 +153,6 @@ $providerId = (int)($_SESSION['authUserID'] ?? 1);
 
 // ---------------------------------------------------------------------------
 // 6. INSERT appointment into openemr_postcalendar_events
-//    Schema-minimal column list. pc_eventtype was dropped in this OpenEMR
-//    7.x build; pc_facility/pc_billing_location/pc_room kept (standard since 5.x).
 // ---------------------------------------------------------------------------
 $insertSql = "
     INSERT INTO openemr_postcalendar_events (
@@ -190,10 +196,63 @@ $eid = sqlInsert($insertSql, [
 );
 
 // ---------------------------------------------------------------------------
-// 7. Redirect to OpenEMR's main screen so the clinician sees their
-//    newly-created appointment in the calendar.
+// 7. Render an HTML confirmation page. We can't redirect to main_screen.php
+//    because that endpoint requires a per-login token_main URL parameter
+//    we don't have from this proxy context. Direct rendering avoids that.
 // ---------------------------------------------------------------------------
-$mainUrl = '/interface/main/main_screen.php?site='
-    . urlencode($_SESSION['site_id']);
-header("Location: " . $mainUrl);
-exit;
+$siteId = $_SESSION['site_id'];
+$loginPrimedCalendarUrl = '/interface/login/login.php?site=' . urlencode($siteId);
+$displayDate = htmlspecialchars($date);
+$displayTime = htmlspecialchars($startime);
+$displayPatient = htmlspecialchars($patientDisplay);
+$displayTitle = htmlspecialchars($title);
+$displayEid = htmlspecialchars((string)$eid);
+
+http_response_code(200);
+header('Content-Type: text/html; charset=utf-8');
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Appointment Created — Clinical Co-Pilot</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 32px auto;
+           padding: 0 16px; color: #222; line-height: 1.5; }
+    h1 { color: #1a73e8; margin-top: 0; }
+    .ok { color: #1e7e34; font-size: 1.2em; }
+    .card { border: 1px solid #d9dee5; border-radius: 8px; padding: 16px; background: #f7f9fc; margin: 16px 0; }
+    .card dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+    .card dt { color: #555; }
+    .card dd { margin: 0; font-weight: 500; }
+    .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+    .links a { padding: 8px 14px; background: #1a73e8; color: #fff; text-decoration: none;
+               border-radius: 4px; font-size: 0.95em; }
+    .links a.secondary { background: #fff; color: #1a73e8; border: 1px solid #1a73e8; }
+    .note { font-size: 0.85em; color: #666; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>✓ Appointment created</h1>
+  <p class="ok">The on-call video visit has been written to OpenEMR.</p>
+  <div class="card">
+    <dl>
+      <dt>Patient</dt><dd><?= $displayPatient ?></dd>
+      <dt>Title</dt><dd><?= $displayTitle ?></dd>
+      <dt>Date</dt><dd><?= $displayDate ?></dd>
+      <dt>Start time</dt><dd><?= $displayTime ?></dd>
+      <dt>Event id</dt><dd><?= $displayEid ?></dd>
+    </dl>
+  </div>
+  <p class="note">
+    The appointment is now in OpenEMR's <code>openemr_postcalendar_events</code>
+    table. To view it in the calendar UI, open OpenEMR's main screen via the
+    link below — opening it through the login flow primes the per-login
+    <code>token_main</code> the calendar tab requires.
+  </p>
+  <div class="links">
+    <a href="<?= htmlspecialchars($loginPrimedCalendarUrl) ?>">Open OpenEMR Calendar →</a>
+    <a class="secondary" href="javascript:window.close();">Close this tab</a>
+  </div>
+</body>
+</html>
