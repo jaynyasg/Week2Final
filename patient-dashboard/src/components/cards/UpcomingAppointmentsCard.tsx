@@ -59,7 +59,14 @@ export function UpcomingAppointmentsCard({ patientId }: Props): JSX.Element {
 
 function formatStart(iso?: string): string {
   if (!iso) return "—";
-  const d = new Date(iso);
+  // OpenEMR's FHIR endpoint emits Appointment.start with a bogus "Z" suffix —
+  // the underlying pc_startTime column has no timezone awareness, so the time
+  // is actually local-naïve. Strip the Z (and any explicit offset) and parse
+  // as local so the displayed hour matches what was stored AND matches what
+  // OpenEMR's calendar UI shows. See migration.md "Calendar handoff" for the
+  // full timezone-handling rationale.
+  const local = iso.replace(/Z$/, "").replace(/[+-]\d{2}:?\d{2}$/, "");
+  const d = new Date(local);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString(undefined, {
     weekday: "short",
@@ -100,29 +107,29 @@ const leftCol: CSSProperties = {
 
 const primary: CSSProperties = { fontWeight: 500 };
 const secondary: CSSProperties = {
-  color: "#555",
-  fontSize: "0.85em",
+  fontSize: "0.8em",
+  color: "#666",
+  whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
 };
-
 const badge: CSSProperties = {
   fontSize: "0.75em",
-  padding: "1px 6px",
-  borderRadius: 4,
-  background: "#eef1f5",
   color: "#555",
-  alignSelf: "flex-start",
-};
-
-const joinBtn: CSSProperties = {
-  fontSize: "0.85em",
-  padding: "4px 10px",
+  background: "#eef2f7",
   borderRadius: 4,
+  padding: "1px 6px",
+  display: "inline-block",
+  width: "fit-content",
+  marginTop: 2,
+};
+const joinBtn: CSSProperties = {
+  padding: "4px 10px",
   background: "#1a73e8",
   color: "#fff",
+  borderRadius: 4,
   textDecoration: "none",
-  whiteSpace: "nowrap",
+  fontSize: "0.85em",
+  fontWeight: 500,
   flexShrink: 0,
 };

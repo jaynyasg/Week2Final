@@ -64,23 +64,22 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
     }
   };
 
-  // Build the proxy URL. Convert user's local datetime → UTC for storage.
-  // Round-trip:
-  //   user picks 10:00 CDT → JS Date local → toISOString = "...T15:00:00Z"
-  //   → proxy stores eventDate=YYYY-MM-DD, startTime="15:00:00" (UTC)
-  //   → OpenEMR FHIR emits Appointment.start = "...T15:00:00Z"
-  //   → browser displays as 10:00 AM in user's local time. Correct.
+  // Build the proxy URL. Store the user's LOCAL date+hour as-is.
+  //
+  // OpenEMR's pc_startTime column has no timezone awareness, and OpenEMR's
+  // calendar UI displays the value verbatim. So storing local-naïve times
+  // is what the calendar expects. The SPA's UpcomingAppointmentsCard strips
+  // the bogus "Z" suffix that OpenEMR's FHIR endpoint adds, then parses the
+  // hours/minutes as local. Net result: both UIs display the time the
+  // clinician picked, no timezone conversion in either direction.
   const proxyUrl = useMemo(() => {
     if (!patientId) return null;
-    const localStart = new Date(`${date}T${String(hour).padStart(2, "0")}:00:00`);
-    const utcIso = localStart.toISOString();
-    const utcDate = utcIso.slice(0, 10);
-    const utcStartTime = utcIso.slice(11, 16);
+    const startTimeStr = `${String(hour).padStart(2, "0")}:00`;
     const description = `On-call video visit. Join: ${meetUrl}`;
     const params = new URLSearchParams({
       site: OPENEMR_SITE,
-      date: utcDate,
-      startime: utcStartTime,
+      date,
+      startime: startTimeStr,
       duration: "3600",
       fhir_patient_id: patientId,
       description,
