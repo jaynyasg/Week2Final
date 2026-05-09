@@ -86,15 +86,28 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
   };
 
   // Build the proxy URL. The proxy creates the appointment server-side and
-  // redirects to OpenEMR's calendar — one-click booking, no form to fill.
+  // returns a confirmation page — one-click booking, no form to fill.
+  //
+  // Timezone handling: the user picks date+hour in their LOCAL timezone, but
+  // OpenEMR's FHIR Appointment.start is emitted with a "Z" UTC suffix. So
+  // we must store UTC in the DB. Convert local input → UTC ISO → pass UTC
+  // date + time to the proxy. Round-trip:
+  //   user picks 10:00 CDT → JS Date local → toISOString = "...T15:00:00Z"
+  //   → proxy stores eventDate=YYYY-MM-DD, startTime="15:00:00" (UTC)
+  //   → OpenEMR FHIR emits Appointment.start = "...T15:00:00Z"
+  //   → browser displays as 10:00 AM in user's local time. Correct.
   const proxyUrl = useMemo(() => {
     if (!patientId) return null;
-    const startTimeStr = `${String(hour).padStart(2, "0")}:00`;
+    // Local datetime → UTC components for storage
+    const localStart = new Date(`${date}T${String(hour).padStart(2, "0")}:00:00`);
+    const utcIso = localStart.toISOString();
+    const utcDate = utcIso.slice(0, 10);          // YYYY-MM-DD
+    const utcStartTime = utcIso.slice(11, 16);    // HH:MM
     const description = `On-call video visit. Join: ${meetUrl}`;
     const params = new URLSearchParams({
       site: OPENEMR_SITE,
-      date,
-      startime: startTimeStr,
+      date: utcDate,
+      startime: utcStartTime,
       duration: "3600",
       fhir_patient_id: patientId,
       description,
@@ -279,40 +292,4 @@ const details: CSSProperties = { fontSize: "0.85em" };
 const detailsSummary: CSSProperties = { cursor: "pointer", color: "#555" };
 const pre: CSSProperties = {
   margin: "6px 0 0",
-  padding: 8,
-  background: "#f5f6f8",
-  border: "1px solid #e0e3e8",
-  borderRadius: 4,
-  fontSize: "0.8em",
-  whiteSpace: "pre-wrap",
-  wordBreak: "break-all",
-};
-
-const btnRow: CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap" };
-const copyBtn: CSSProperties = {
-  padding: "6px 12px",
-  background: "#fff",
-  border: "1px solid #ccc",
-  borderRadius: 4,
-  cursor: "pointer",
-  fontSize: "0.9em",
-};
-const primaryBtn: CSSProperties = {
-  padding: "6px 12px",
-  background: "#1a73e8",
-  color: "#fff",
-  borderRadius: 4,
-  textDecoration: "none",
-  fontSize: "0.9em",
-  fontWeight: 500,
-};
-const primaryBtnDisabled: CSSProperties = {
-  padding: "6px 12px",
-  background: "#9ca3af",
-  color: "#fff",
-  borderRadius: 4,
-  textDecoration: "none",
-  fontSize: "0.9em",
-  fontWeight: 500,
-  cursor: "not-allowed",
-};
+  padding
