@@ -76,17 +76,37 @@ export function OnCallSchedulingCard({ patientName, patientId }: Props): JSX.Ele
   };
 
   const calendarUrl = useMemo(() => {
+    const startTimeStr = `${String(hour).padStart(2, "0")}:00`;
+    const description = `On-call video visit. Join: ${meetUrl}`;
+    // Shotgun pre-fill: OpenEMR builds vary in which URL params they honor on
+    // add_edit_event.php (`date`/`startime` typo vs `eventDate`/`starttime`
+    // double-t vs `pc_*` vs `form_*`). Pass all common variants — the form
+    // ignores unrecognized params and consumes whichever it understands.
     const params = new URLSearchParams({
       site: OPENEMR_SITE,
       date,
-      startime: `${String(hour).padStart(2, "0")}:00`,
+      eventDate: date,
+      pc_eventDate: date,
+      form_eventDate: date,
+      startime: startTimeStr,
+      starttime: startTimeStr,
+      pc_starttime: startTimeStr,
+      form_starttime: startTimeStr,
+      comments: description,
+      pc_hometext: description,
+      form_comments: description,
+      pc_title: "On-Call Video Visit",
+      form_pc_title: "On-Call Video Visit",
+      duration: "3600",
+      form_duration: "3600",
     });
     return `${OPENEMR_BASE}/interface/main/calendar/add_edit_event.php?${params.toString()}`;
-  }, [date, hour]);
+  }, [date, hour, meetUrl]);
 
   const onOpenCalendar = (): void => {
     // Copy the Meet-URL description before navigating so the clinician can
-    // paste it into the appointment Description field with one keystroke.
+    // paste it into the appointment Description field with one keystroke
+    // (also pre-populated via URL param if OpenEMR honors it).
     void navigator.clipboard?.writeText(
       `On-call video visit. Join: ${meetUrl}`,
     ).catch(() => {
