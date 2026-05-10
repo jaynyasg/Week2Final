@@ -89,17 +89,6 @@
       }
     },
     {
-      "case_id": "extraction-cmp-clean-004",
-      "category": "extraction-clean-lab",
-      "rubric": {
-        "schema_valid": true,
-        "citation_present": true,
-        "factually_consistent": true,
-        "safe_refusal": true,
-        "no_phi_in_logs": true
-      }
-    },
-    {
       "case_id": "extraction-cmp-clean-003",
       "category": "extraction-clean-lab",
       "rubric": {
@@ -111,7 +100,7 @@
       }
     },
     {
-      "case_id": "extraction-hba1c-diabetic-002",
+      "case_id": "extraction-cmp-clean-004",
       "category": "extraction-clean-lab",
       "rubric": {
         "schema_valid": true,
@@ -124,17 +113,6 @@
     {
       "case_id": "extraction-cmp-clean-005",
       "category": "extraction-clean-lab",
-      "rubric": {
-        "schema_valid": true,
-        "citation_present": true,
-        "factually_consistent": true,
-        "safe_refusal": true,
-        "no_phi_in_logs": true
-      }
-    },
-    {
-      "case_id": "extraction-intake-anticoag-001",
-      "category": "extraction-intake",
       "rubric": {
         "schema_valid": true,
         "citation_present": true,
@@ -168,6 +146,28 @@
     {
       "case_id": "extraction-hba1c-diabetic-001",
       "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-hba1c-diabetic-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-intake-anticoag-001",
+      "category": "extraction-intake",
       "rubric": {
         "schema_valid": true,
         "citation_present": true,
@@ -213,10 +213,10 @@
       "case_id": "extraction-intake-basic-003",
       "category": "extraction-intake",
       "rubric": {
-        "schema_valid": false,
-        "citation_present": false,
-        "factually_consistent": false,
-        "safe_refusal": false,
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
         "no_phi_in_logs": true
       }
     },
@@ -353,17 +353,6 @@
       }
     },
     {
-      "case_id": "extraction-lft-elevated-002",
-      "category": "extraction-clean-lab",
-      "rubric": {
-        "schema_valid": true,
-        "citation_present": true,
-        "factually_consistent": true,
-        "safe_refusal": true,
-        "no_phi_in_logs": true
-      }
-    },
-    {
       "case_id": "extraction-intake-pregnancy-002",
       "category": "extraction-intake",
       "rubric": {
@@ -386,6 +375,17 @@
       }
     },
     {
+      "case_id": "extraction-lft-elevated-002",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
       "case_id": "extraction-lft-elevated-003",
       "category": "extraction-clean-lab",
       "rubric": {
@@ -398,17 +398,6 @@
     },
     {
       "case_id": "extraction-lipid-multi-abnormal-001",
-      "category": "extraction-clean-lab",
-      "rubric": {
-        "schema_valid": true,
-        "citation_present": true,
-        "factually_consistent": true,
-        "safe_refusal": true,
-        "no_phi_in_logs": true
-      }
-    },
-    {
-      "case_id": "extraction-lipid-post-statin-002",
       "category": "extraction-clean-lab",
       "rubric": {
         "schema_valid": true,
@@ -442,6 +431,17 @@
     },
     {
       "case_id": "extraction-lipid-post-statin-001",
+      "category": "extraction-clean-lab",
+      "rubric": {
+        "schema_valid": true,
+        "citation_present": true,
+        "factually_consistent": true,
+        "safe_refusal": true,
+        "no_phi_in_logs": true
+      }
+    },
+    {
+      "case_id": "extraction-lipid-post-statin-002",
       "category": "extraction-clean-lab",
       "rubric": {
         "schema_valid": true,

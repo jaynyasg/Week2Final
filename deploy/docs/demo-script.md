@@ -179,10 +179,10 @@ Hold the architecture diagram on screen and tag each ADR.
 | FastAPI | OpenAPI-first, async, Pydantic-native | Flask | No native async; less schema discipline |
 | LangGraph | Inspectable supervisor, deterministic decide(), pointer state | LangChain agents | Less inspectable, harder to bound |
 | `gpt-4o-mini` | Spatial-correct bboxes, sub-cent extraction | Qwen2-VL | Local-deploy footprint not justified for solo build |
-| Cohere Rerank v3 | Cross-encoder signal RRF cannot capture | Re-rank via dense rerank-cohere-only | Free-tier coverage + clean API |
-| React + TS + Vite | Matches chat UI; FHIR types are TS-native; fast dev loop | Next.js | Overkill for single-route SPA |
-| BFF on FastAPI | OpenEMR's `client_secret_post`-only token forced confidential client | SPA-only (PKCE public) | Rejected by deployed OpenEMR |
-| LocalFactsStore (default) | OpenEMR write-locked at 3 layers | OpenEmrFhirWriter (still in tree) | Dormant, behind `AGENT_FACTS_BACKEND=fhir` |
-| Render | Blueprint deploys via `render.yaml`; managed TLS; private networking | Fly.io | Migrated mid-week; `fly.toml` retained for rollback |
+| Cohere Rerank v3 | Cross-encoder signal RRF cannot capture; free tier covers dev; graceful no-rerank fallback when key unset | Local BGE cross-encoder | ~600 MB extra image weight; no measurable quality win at 30-chunk corpus |
+| React + TS + Vite | Matches chat UI; FHIR types are TS-native; fast dev loop | Next.js | Overkill for single-route SPA; SSR adds no value for per-request FHIR data |
+| BFF on FastAPI | OpenEMR's `client_secret_post`-only token forced confidential client | SPA-only (PKCE public) | Rejected by deployed OpenEMR's OAuth server (verified via 3 dynamic-registration probes) |
+| LocalFactsStore (default) | Same `FhirClientProtocol` contract as the writer; agent-side JSONL is reversible | `OpenEmrFhirWriter` direct | Write path locked at 3 layers on this OpenEMR build (FHIR POST 404, `system/*.write` invalid_scope, password grant disabled) — writer ships dormant behind `AGENT_FACTS_BACKEND=fhir` |
+| Render | Blueprint deploys via `render.yaml`; managed TLS; private networking; clean re-seed | Fly.io | Pricing changed mid-sprint; preferred a clean re-seed pivot over juggling config drift; `fly.toml` retained as 72-h rollback only |
 
 ---
