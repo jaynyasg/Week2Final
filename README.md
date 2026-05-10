@@ -158,9 +158,12 @@ GitHub Actions (`.github/workflows/`):
 - [`W2_ARCHITECTURE.md`](W2_ARCHITECTURE.md) — diagrams + invariants
 - [`.planning/adr/INDEX.md`](.planning/adr/INDEX.md) — 7 ADRs (with ADR-006 amendment for the FHIR-write pivot)
 - [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md) — list-price cost model
+- [`AUDIT.md`](AUDIT.md) — Week 2 Final documentation & hardening audit (doc drift + observability/persistence/reranker/deploy gaps tracked as `AUD-OBS-1`, `AUD-RAG-1`, `AUD-DEPL-1`)
 - [`PROJECT-SHOWCASE.md`](PROJECT-SHOWCASE.md) — narrative for reviewers
 - [`USERS.md`](USERS.md) — user/workflow source of truth (Stage 4)
 - [`migration.md`](migration.md) — Surprise/Ambitious challenge framework defense
+- [`PATIENT_DASHBOARD_MIGRATION.md`](PATIENT_DASHBOARD_MIGRATION.md) — R9 placeholder pointer to `migration.md`
+- [`deploy/docs/architecture-defense.md`](deploy/docs/architecture-defense.md) — one-paragraph-per-ADR defense talking points
 - [`CHANGELOG.md`](CHANGELOG.md) — notable repo changes
 
 ---
