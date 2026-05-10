@@ -97,7 +97,7 @@ services:
       # Apache mod_proxy needs a full URL with protocol — render.yaml cannot
       # template `https://` onto a fromService.host value.
       - key: CLINICAL_AGENT_INTERNAL_URL
-        value: "https://clinical-agent-vsn0.onrender.com"
+        value: "https://clinical-agent-sl9y.onrender.com"
       # ── DB wiring (pulled from the private service automatically) ────────
       - key: MYSQL_HOST
         fromService:
@@ -180,4 +180,4 @@ services:
       # Changing this value triggers a chat-ui rebuild because Vite bakes
       # it into the bundle at build time.
       - key: VITE_AGENT_BASE_URL
-        value: "https://clinical-agent-vsn0.onrender.com"
+        value: "https://clinical-agent-sl9y.onrender.com"

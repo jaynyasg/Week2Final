@@ -23,7 +23,7 @@ the right architectural unification for the Thursday Early Submission.
 
 **Production stack on Render (virginia), 4 services, Blueprint-deployed:**
 - `clinical-copilot-4kwb.onrender.com` (OpenEMR + embedded chat-ui)
-- `clinical-agent-vsn0.onrender.com` (FastAPI agent, Week-1 RGV path)
+- `clinical-agent-sl9y.onrender.com` (FastAPI agent, Week-1 RGV path)
 - `clinical-chat-ui.onrender.com` (standalone Vite/React, no upload UI yet)
 - `clinical-copilot-db` (Private Service, MariaDB, internal only)
 
@@ -323,7 +323,7 @@ against the deployed endpoint.
 Push, watch Render redeploy `clinical-agent`. Curl smoke:
 
 ```bash
-curl -X POST https://clinical-agent-vsn0.onrender.com/agent/chat \
+curl -X POST https://clinical-agent-sl9y.onrender.com/agent/chat \
   -H 'Content-Type: application/json' \
   -d "{
     \"patient_id\": \"Patient/demo\",
@@ -365,7 +365,7 @@ Expect: 200 with `extraction_summaries` populated and a coherent `assistant_mess
 2. **Stale .pyc files** can persist on OneDrive even after `rm` returns success
    (because OneDrive locks them); `touch` the source file to bump mtime past
    the .pyc and Python will recompile. Bit me on `agent/schemas/__init__.py`.
-3. **Render assigned suffixed URLs** (`clinical-copilot-4kwb`, `clinical-agent-vsn0`)
+3. **Render assigned suffixed URLs** (`clinical-copilot-4kwb`, `clinical-agent-sl9y`)
    when canonical names were taken. Hardcoded in render.yaml. Update
    `CLINICAL_AGENT_INTERNAL_URL`, `OPENEMR_BASE_URL`, `AGENT_CORS_ORIGINS`,
    `VITE_AGENT_BASE_URL` if redeployed.

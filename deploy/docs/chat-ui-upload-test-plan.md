@@ -2,7 +2,7 @@
 
 Manual test cases for the file-upload UX added to `chat-ui/src/App.tsx`
 in the Option B wire-up (2026-05-05). Run these against the deployed
-agent (`https://clinical-agent-vsn0.onrender.com`) before any demo
+agent (`https://clinical-agent-sl9y.onrender.com`) before any demo
 recording or submission tag.
 
 ## Setup
@@ -10,7 +10,7 @@ recording or submission tag.
 1. From `chat-ui/`:
 
    ```bash
-   VITE_AGENT_BASE_URL=https://clinical-agent-vsn0.onrender.com npm run dev
+   VITE_AGENT_BASE_URL=https://clinical-agent-sl9y.onrender.com npm run dev
    ```
 
    Vite prints `Local: http://localhost:5173/`. Open that URL.

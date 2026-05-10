@@ -42,7 +42,7 @@ LAB_FIXTURE = REPO_ROOT / "agent" / "tests" / "fixtures" / "sample_lab_basic_met
 
 DEFAULT_RENDER_URLS = [
     ("clinical-copilot",   "https://clinical-copilot-4kwb.onrender.com/"),
-    ("clinical-agent",     "https://clinical-agent-vsn0.onrender.com/healthz"),
+    ("clinical-agent",     "https://clinical-agent-sl9y.onrender.com/agent/health"),
     ("clinical-chat-ui",   "https://clinical-chat-ui.onrender.com/"),
 ]
 

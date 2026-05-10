@@ -63,7 +63,7 @@ Cost was a secondary trade-off. Render's published pricing is meaningfully highe
 - Disk-attached web services automatically run as single instance — OpenEMR's PHP file-session requirement is enforced by the platform, not by `--ha=false` discipline.
 
 **Harder:**
-- Cohere/Render service URLs got suffixed (`clinical-copilot-4kwb.onrender.com`, `clinical-agent-vsn0.onrender.com`) when the canonical names were taken globally. Hardcoded in `render.yaml` env vars; needs dashboard-side override if names change.
+- Cohere/Render service URLs got suffixed (`clinical-copilot-4kwb.onrender.com`, `clinical-agent-sl9y.onrender.com`) when the canonical names were taken globally. Hardcoded in `render.yaml` env vars; needs dashboard-side override if names change.
 - ~3.6× monthly cost. Acceptable for grading; document it in the Sunday cost report.
 - MariaDB has no managed Render product, so we run it ourselves as a Private Service. Means OpenEMR upgrades and patches stay our responsibility (same as on Fly, but worth noting).
 

@@ -344,7 +344,7 @@ PHI safety is **enforced by architectural design**, not a regex post-pass:
 |---|---|---|---|
 | `clinical-copilot` | Web Service | `https://clinical-copilot-4kwb.onrender.com` | OpenEMR + Apache + embedded Co-Pilot UI; single instance (disk-attached, enforced by Render); `standard` plan (2 GB RAM) |
 | `clinical-copilot-db` | Private Service | none — `clinical-copilot-db:3306` internal | MariaDB 10.11; no public IP — `test_mysql_port_not_exposed` passes by construction |
-| `clinical-agent` | Web Service | `https://clinical-agent-vsn0.onrender.com` | FastAPI agent + dashboard BFF; honors `$PORT` |
+| `clinical-agent` | Web Service | `https://clinical-agent-sl9y.onrender.com` | FastAPI agent + dashboard BFF; honors `$PORT` |
 | `clinical-chat-ui` | Web Service | `https://clinical-chat-ui.onrender.com` | Standalone Vite/React + nginx |
 
 Internal wiring: OpenEMR's Apache reverse-proxies `/agent/*` to the agent service via `CLINICAL_AGENT_INTERNAL_URL` (hardcoded full URL because Render's `fromService.host` returns hostname without scheme). `MYSQL_HOST=clinical-copilot-db` resolves over Render's workspace-internal DNS.

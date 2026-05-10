@@ -69,8 +69,8 @@ old one and start a new one.
    | App Name | `AI Copilot` |
    | Confidential client | ✅ check this |
    | App Type | `Web` (or `Service` if shown) |
-   | Application URI | `https://clinical-agent-vsn0.onrender.com` |
-   | Redirect URI | `https://clinical-agent-vsn0.onrender.com/oauth/callback` |
+   | Application URI | `https://clinical-agent-sl9y.onrender.com` |
+   | Redirect URI | `https://clinical-agent-sl9y.onrender.com/oauth/callback` |
    | Logout Redirect URI | leave empty or same as Redirect URI |
    | **JSON Web Key Set** | paste the JWKS JSON from step 1 |
    | JSON Web Key Set URI | leave empty (we're using inline JWKS) |

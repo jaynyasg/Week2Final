@@ -259,7 +259,7 @@ Concrete additions on top of the original ADR-007 scope:
 ### Lessons surfaced by the deployed smoke
 
 The first attachment-bearing smoke against
-`https://clinical-agent-vsn0.onrender.com/agent/chat` hit three deploy-only
+`https://clinical-agent-sl9y.onrender.com/agent/chat` hit three deploy-only
 failure modes that local tests didn't catch:
 
 1. **`ModuleNotFoundError: 'langgraph'`-class issues** — for a beat we

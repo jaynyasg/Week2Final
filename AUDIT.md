@@ -21,7 +21,7 @@ This document captures the closing-week audit for AgentForge Clinical Co-Pilot. 
 **Documentation drift.** The dominant drift across the repo was Fly.io residue. The platform migrated mid-week from Fly.io to Render across all four services:
 
 - `clinical-copilot-4kwb` (OpenEMR, public)
-- `clinical-agent-vsn0` (FastAPI agent + dashboard BFF, public)
+- `clinical-agent-sl9y` (FastAPI agent + dashboard BFF, public)
 - `clinical-chat-ui` (chat UI SPA, public)
 - `clinical-copilot-db` (private MariaDB)
 
@@ -66,8 +66,8 @@ The following terms were normalized across all docs:
 | Reranker | Cohere Rerank v3 (`rerank-english-v3.0`) | Free-tier OK for dev |
 | Facts backend | `LocalFactsStore` (default), `OpenEmrFhirWriter` (dormant) | Switched by `AGENT_FACTS_BACKEND` |
 | Deploy platform | Render (`virginia`) | Fly.io retained only for rollback |
-| Agent service | `clinical-agent-vsn0` | Public URL: `https://clinical-agent-vsn0.onrender.com` |
-| Dashboard route | `/dashboard/` on `clinical-agent-vsn0` | BFF + SPA bundle served from agent |
+| Agent service | `clinical-agent-sl9y` | Public URL: `https://clinical-agent-sl9y.onrender.com` |
+| Dashboard route | `/dashboard/` on `clinical-agent-sl9y` | BFF + SPA bundle served from agent |
 | OpenEMR service | `clinical-copilot-4kwb` | Public, internal `client_secret_post` token endpoint |
 | Chat UI | `clinical-chat-ui` | Public, separate service |
 | DB | `clinical-copilot-db` | Private, MariaDB |
@@ -244,7 +244,7 @@ This section verifies the full PRD submission grid plus the Surprise R6/R7/R8/F1
 | 1 poison case | Done | `eval/poison/poison-extraction-impossible-001.json`. |
 | PR-blocking CI gate | Done | `.gitlab-ci.yml` jobs `eval-gate` and `poison-canary`. 19 unit tests on the gate logic in `agent/tests/unit/test_score_run_gate.py`. |
 | Cost-and-latency report | Done | `AI-COST-ANALYSIS.md`; per-turn `extraction_cost_usd` on every chat response. |
-| Deployed app | Done | Render — `clinical-agent-vsn0`, `clinical-chat-ui`, `clinical-copilot-4kwb`, `clinical-copilot-db`. |
+| Deployed app | Done | Render — `clinical-agent-sl9y`, `clinical-chat-ui`, `clinical-copilot-4kwb`, `clinical-copilot-db`. |
 | Demo video | Pending recording | Out of scope for this audit per user instruction. |
 
 ### 7.2 Surprise challenge — Patient Dashboard
@@ -253,7 +253,7 @@ This section verifies the full PRD submission grid plus the Surprise R6/R7/R8/F1
 |---|---|---|
 | SPA shell | Done | `patient-dashboard/src/` (React + TS + Vite). |
 | BFF for OAuth + FHIR | Done | `agent/http/routes_dashboard.py`. |
-| Live URL | Done | `https://clinical-agent-vsn0.onrender.com/dashboard/`. |
+| Live URL | Done | `https://clinical-agent-sl9y.onrender.com/dashboard/`. |
 | Patient picker (~117 patients) | Done | `PatientPicker.tsx`. |
 | Empty-state honesty | Done | Cards render explicit empty messages where Synthea seeds have no data. |
 | Migration framework defense | Done | `migration.md` covers the React+TS+Vite choice and the BFF rationale. |

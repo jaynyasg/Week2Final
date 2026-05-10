@@ -43,7 +43,7 @@ if (empty($_SESSION['authUser']) || empty($_SESSION['site_id'])) {
 // 2. Allow-list Referer (lenient — empty Referer accepted on session auth).
 $allowedOriginPrefixes = [
     'https://clinical-agent-sl9y.onrender.com/',
-    'https://clinical-agent-vsn0.onrender.com/',
+    'https://clinical-agent-sl9y.onrender.com/',
     'http://localhost:8000/',
     'http://localhost:5173/',
 ];

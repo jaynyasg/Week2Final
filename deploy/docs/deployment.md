@@ -13,7 +13,7 @@ Cost on Fly was acceptable (~$13/mo), but the team opted for Render-native infra
 | Service | URL | Purpose |
 |---|---|---|
 | OpenEMR | `https://clinical-copilot-4kwb.onrender.com` | Clinical interface & copilot UI |
-| Agent | `https://clinical-agent-vsn0.onrender.com` | FastAPI agent backend |
+| Agent | `https://clinical-agent-sl9y.onrender.com` | FastAPI agent backend |
 | Chat UI | `https://clinical-chat-ui.onrender.com` | Chat frontend (if separate) |
 | Database | `clinical-copilot-db:3306` | MariaDB (private) |
 

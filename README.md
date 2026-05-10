@@ -32,7 +32,7 @@ state pointers.
 | Content-addressed pointer state (ADR-003) | [`agent/runtime/cas.py`](agent/runtime/cas.py), [`agent/runtime/turn_state.py`](agent/runtime/turn_state.py) | Inspect HandoffLog rows in CAS via deployed smoke output |
 | Role-aware tooling (PHYSICIAN/NURSE/ADMIN) | [`agent/access/rbac.py`](agent/access/rbac.py), [`agent/tools/dispatch.py`](agent/tools/dispatch.py) | `py -3 -m pytest agent/tests/unit/test_rbac_matrix.py -v` |
 | Cost discipline (ADR-002) | [`agent/extractors/vlm_client.py::_compute_cost_usd`](agent/extractors/vlm_client.py) + [`AI-COST-ANALYSIS.md`](AI-COST-ANALYSIS.md) | smoke output prints per-extraction cost; under ADR-002 budget |
-| **Surprise + Ambitious challenge tracks** (Sun final) | BFF: [`agent/http/routes_dashboard.py`](agent/http/routes_dashboard.py); SPA: [`patient-dashboard/`](patient-dashboard/); design rationale: [`migration.md`](migration.md) (R9) | `https://clinical-agent-vsn0.onrender.com/dashboard/` (live) |
+| **Surprise + Ambitious challenge tracks** (Sun final) | BFF: [`agent/http/routes_dashboard.py`](agent/http/routes_dashboard.py); SPA: [`patient-dashboard/`](patient-dashboard/); design rationale: [`migration.md`](migration.md) (R9) | `https://clinical-agent-sl9y.onrender.com/dashboard/` (live) |
 
 ---
 
@@ -41,7 +41,7 @@ state pointers.
 | Service | URL | Purpose |
 |---|---|---|
 | OpenEMR + embedded chat-ui | https://clinical-copilot-4kwb.onrender.com | OpenEMR site + chat-ui at `/interface/copilot/` |
-| FastAPI agent + dashboard BFF | https://clinical-agent-vsn0.onrender.com | `POST /agent/chat`, `GET /dashboard/*` |
+| FastAPI agent + dashboard BFF | https://clinical-agent-sl9y.onrender.com | `POST /agent/chat`, `GET /dashboard/*` |
 | Standalone chat-ui | https://clinical-chat-ui.onrender.com | React SPA over the agent |
 | MariaDB | (private) | OpenEMR's DB; not internet-exposed |
 

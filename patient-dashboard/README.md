@@ -23,7 +23,7 @@ Vite dev server listens on `http://localhost:5173` and proxies `/dashboard/*` to
 | `OPENEMR_BASE_URL` | `https://clinical-copilot-4kwb.onrender.com` |
 | `OPENEMR_DASHBOARD_OIDC_CLIENT_ID` | confidential client id from OpenEMR admin (registered 2026-05-06) |
 | `OPENEMR_DASHBOARD_OIDC_CLIENT_SECRET` | matching client secret (`sync: false` on Render) |
-| `OPENEMR_DASHBOARD_REDIRECT_URI` | `http://localhost:8000/dashboard/auth/callback` (dev) or `https://clinical-agent-vsn0.onrender.com/dashboard/auth/callback` (prod) |
+| `OPENEMR_DASHBOARD_REDIRECT_URI` | `http://localhost:8000/dashboard/auth/callback` (dev) or `https://clinical-agent-sl9y.onrender.com/dashboard/auth/callback` (prod) |
 | `OPENEMR_DASHBOARD_COOKIE_SECRET` | random 32-byte string for HMAC-signing the session cookie (`sync: false`) |
 | `OPENEMR_DASHBOARD_SECURE_COOKIES` | `1` in prod, unset in dev (so cookies work over HTTP localhost) |
 | `OPENEMR_DASHBOARD_SPA_RETURN` | optional; defaults to `/dashboard/` |

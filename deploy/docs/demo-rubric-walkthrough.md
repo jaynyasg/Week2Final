@@ -6,9 +6,9 @@
 
 **Conventions.**
 - `$REPO` = repo root.
-- `$AGENT` = `https://clinical-agent-vsn0.onrender.com`.
+- `$AGENT` = `https://clinical-agent-sl9y.onrender.com`.
 - `$UI` = `https://clinical-chat-ui.onrender.com`.
-- `$DASH` = `https://clinical-agent-vsn0.onrender.com/dashboard/`.
+- `$DASH` = `https://clinical-agent-sl9y.onrender.com/dashboard/`.
 
 ---
 
@@ -170,7 +170,7 @@ python -m pytest agent/tests/integration/test_agent_limits_and_observability.py 
 **Command.**
 
 ```bash
-curl https://clinical-agent-vsn0.onrender.com/agent/metrics | head -40
+curl https://clinical-agent-sl9y.onrender.com/agent/metrics | head -40
 ```
 
 **Expected output.** Prometheus exposition with the 8 counters:

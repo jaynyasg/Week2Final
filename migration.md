@@ -4,7 +4,7 @@
 > + Surprise PDF rubric per [`docs/brainstorms/w2-ambitious-surprise-challenges-requirements.md`](docs/brainstorms/w2-ambitious-surprise-challenges-requirements.md).
 > Companion file `PATIENT_DASHBOARD_MIGRATION.md` at repo root points back here per R9.
 
-**Status:** complete; mirrors what's deployed at <https://clinical-agent-vsn0.onrender.com/dashboard/>.
+**Status:** complete; mirrors what's deployed at <https://clinical-agent-sl9y.onrender.com/dashboard/>.
 
 ---
 
@@ -76,7 +76,7 @@ Patient-context flows (e.g., a SMART patient-launch app rendering only the launc
 
 **Session bridging behavior (R15, AE4):**
 
-- User clicks **Sign in via OpenEMR** in the SPA → BFF 302 to `https://clinical-copilot-4kwb.onrender.com/oauth2/default/authorize`. This is OpenEMR's *normal* login page, not a separate identity provider. After the user authenticates, OpenEMR sets its own legacy PHP session cookie (`OpenEMR` cookie family on `clinical-copilot-4kwb.onrender.com`) AND redirects back to our `/dashboard/auth/callback` where the BFF mints an SPA session cookie on `clinical-agent-vsn0.onrender.com`.
+- User clicks **Sign in via OpenEMR** in the SPA → BFF 302 to `https://clinical-copilot-4kwb.onrender.com/oauth2/default/authorize`. This is OpenEMR's *normal* login page, not a separate identity provider. After the user authenticates, OpenEMR sets its own legacy PHP session cookie (`OpenEMR` cookie family on `clinical-copilot-4kwb.onrender.com`) AND redirects back to our `/dashboard/auth/callback` where the BFF mints an SPA session cookie on `clinical-agent-sl9y.onrender.com`.
 - The `LegacyNavCard` opens legacy OpenEMR routes in a new tab. Because the user has the legacy PHP session cookie from step 1, **no second login is expected**.
 - **Honest limit:** the legacy PHP session cookie has its own (shorter) idle timeout independent of the SPA session. If the user lets the SPA tab idle for hours and then clicks a legacy nav link, OpenEMR may prompt a re-login. The SPA cookie can outlive the PHP one and vice versa. We do not actively keep both alive.
 

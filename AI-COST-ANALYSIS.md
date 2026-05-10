@@ -21,7 +21,7 @@ All dollar amounts below come from **published vendor list prices** (with **arit
 
 ## 1. Example "small team" month (modeled, not an invoice)
 
-The deployed stack is **four Render services** in `virginia` region: `clinical-copilot-4kwb` (OpenEMR, Standard), `clinical-agent-vsn0` (FastAPI agent, Starter), `clinical-chat-ui` (static-ish web service, Starter), and `clinical-copilot-db` (private MariaDB, Private Service Starter). `render.yaml` is the source of truth.
+The deployed stack is **four Render services** in `virginia` region: `clinical-copilot-4kwb` (OpenEMR, Standard), `clinical-agent-sl9y` (FastAPI agent, Starter), `clinical-chat-ui` (static-ish web service, Starter), and `clinical-copilot-db` (private MariaDB, Private Service Starter). `render.yaml` is the source of truth.
 
 Illustrates how list prices combine. Figures are **rounded**.
 

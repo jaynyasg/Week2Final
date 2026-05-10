@@ -10,7 +10,7 @@
 
 ## 1. Executive overview
 
-This project is a **role-safe clinical copilot** integrated with **OpenEMR**, deployed as a **four-service Render stack** in `virginia` region (`clinical-copilot-4kwb` OpenEMR, `clinical-agent-vsn0` FastAPI agent, `clinical-chat-ui`, `clinical-copilot-db` private MariaDB), with a **retrieve → generate → verify (RGV)** runtime, a **W2 LangGraph supervisor + workers** multimodal pipeline, **structured observability**, and a **boolean-rubric eval gate** that runs mocked OpenAI in CI.
+This project is a **role-safe clinical copilot** integrated with **OpenEMR**, deployed as a **four-service Render stack** in `virginia` region (`clinical-copilot-4kwb` OpenEMR, `clinical-agent-sl9y` FastAPI agent, `clinical-chat-ui`, `clinical-copilot-db` private MariaDB), with a **retrieve → generate → verify (RGV)** runtime, a **W2 LangGraph supervisor + workers** multimodal pipeline, **structured observability**, and a **boolean-rubric eval gate** that runs mocked OpenAI in CI.
 
 W2 closed the following deltas over W1's scaffold:
 
@@ -105,7 +105,7 @@ Everything below is **in-repo or CI-visible** unless marked *intent* (planned on
 
 | Item | What it does here | Why it was chosen |
 | --- | --- | --- |
-| [**Render**](https://render.com/) | Hosts **4 services** in `virginia` region (`clinical-copilot-4kwb` OpenEMR, `clinical-agent-vsn0` agent, `clinical-chat-ui`, `clinical-copilot-db` private MariaDB) | Blueprint-driven deploy via `render.yaml`; managed TLS, health checks, env vars, private networking; ADR-001 |
+| [**Render**](https://render.com/) | Hosts **4 services** in `virginia` region (`clinical-copilot-4kwb` OpenEMR, `clinical-agent-sl9y` agent, `clinical-chat-ui`, `clinical-copilot-db` private MariaDB) | Blueprint-driven deploy via `render.yaml`; managed TLS, health checks, env vars, private networking; ADR-001 |
 | [`render.yaml`](render.yaml) | **Source of truth** for service plans, env, disks, build commands | Declarative blueprint avoids click-ops drift |
 | [**Docker**](https://www.docker.com/) | `deploy/Dockerfile.fly` builds the OpenEMR Render image (filename retained from the Fly era; **Render uses it**) | Reproducible runtime parity dev→CI→Render; rename deferred to keep diffs scoped |
 | **Fly.io** *(rollback only)* | `fly.toml`, `fly.agent.toml`, `chat-ui/fly.toml` retained as rollback targets | Zero-cost insurance; not the canonical path |

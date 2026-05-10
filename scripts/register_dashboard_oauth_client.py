@@ -29,7 +29,7 @@ import httpx
 
 _SITE = "default"
 _DEFAULT_REDIRECTS = [
-    "https://clinical-agent-vsn0.onrender.com/dashboard/auth/callback",
+    "https://clinical-agent-sl9y.onrender.com/dashboard/auth/callback",
     "http://localhost:8000/dashboard/auth/callback",
 ]
 _DASHBOARD_SCOPES = (

@@ -11,10 +11,10 @@
 1. Run `python scripts/prewarm_demo.py` against the deployed agent. Render free-tier cold-start adds 10–30s otherwise; prewarm puts the demo on warm dyno time.
 2. Tabs open:
    - `https://clinical-chat-ui.onrender.com` (chat UI)
-   - `https://clinical-agent-vsn0.onrender.com/dashboard/` (patient dashboard SPA)
+   - `https://clinical-agent-sl9y.onrender.com/dashboard/` (patient dashboard SPA)
 3. Terminal at repo root with `.venv` activated and `.env` loaded.
 4. Lab PDF fixture: `eval/fixtures/lab_pdf_sample.pdf`. Intake form fixture: `eval/fixtures/intake_form_sample.pdf`.
-5. Confirm `curl https://clinical-agent-vsn0.onrender.com/healthz` returns 200.
+5. Confirm `curl https://clinical-agent-sl9y.onrender.com/agent/health` returns 200.
 
 ---
 
@@ -93,7 +93,7 @@ While it runs, narrate the architecture beats. Output streams four labeled block
 
 ## 3:40–4:40 — Flow 4 (NEW): Patient dashboard SPA + BFF
 
-**Action.** Switch to the dashboard tab: `https://clinical-agent-vsn0.onrender.com/dashboard/`. Sign in via OpenEMR. Pick a patient from the picker (the seed has 117 Synthea patients). Walk through the surfaces.
+**Action.** Switch to the dashboard tab: `https://clinical-agent-sl9y.onrender.com/dashboard/`. Sign in via OpenEMR. Pick a patient from the picker (the seed has 117 Synthea patients). Walk through the surfaces.
 
 **Surfaces in order.**
 1. `PatientHeader.tsx` — name, DOB, MRN, gender, contact (R6).

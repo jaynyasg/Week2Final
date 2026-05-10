@@ -7,7 +7,7 @@
 #   AGENT_BASE_URL=https://... bash scripts/smoke_graph_chat.sh
 #
 # Defaults:
-#   AGENT_BASE_URL=https://clinical-agent-vsn0.onrender.com
+#   AGENT_BASE_URL=https://clinical-agent-sl9y.onrender.com
 #   FIXTURE=agent/tests/fixtures/sample_lab_basic_metabolic.pdf
 #   QUESTION="Are any of these results abnormal?"
 #   PATIENT=demo-patient
@@ -22,7 +22,7 @@
 
 set -uo pipefail
 
-AGENT_BASE_URL="${AGENT_BASE_URL:-https://clinical-agent-vsn0.onrender.com}"
+AGENT_BASE_URL="${AGENT_BASE_URL:-https://clinical-agent-sl9y.onrender.com}"
 FIXTURE="${FIXTURE:-agent/tests/fixtures/sample_lab_basic_metabolic.pdf}"
 QUESTION="${QUESTION:-Are any of these results abnormal?}"
 PATIENT="${PATIENT:-demo-patient}"
@@ -165,6 +165,10 @@ if [[ "$HTTP_CODE" != "200" ]]; then
     head -c 800 "$RESP_FILE" >&2
     echo >&2
     echo "smoke: FAIL — non-200 status." >&2
+    echo "  404 + 'x-render-routing: no-server' -> Render service has no live revision." >&2
+    echo "          Open Render dashboard → clinical-agent → Events / Manual Deploy." >&2
+    echo "          The hostname suffix changes if the service is recreated; verify" >&2
+    echo "          AGENT_BASE_URL matches the dashboard URL (currently sl9y)." >&2
     echo "  413  -> AGENT_MAX_BODY_BYTES needs to be 10485760 on the agent env" >&2
     echo "  401  -> AGENT_DEMO_BYPASS=1 not set, or X-Agent-Demo-Role not honored" >&2
     echo "  422  -> body validation failed; inspect the JSON 'detail' above" >&2

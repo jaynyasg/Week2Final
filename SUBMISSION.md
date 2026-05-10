@@ -46,7 +46,7 @@ bash scripts/smoke_graph_chat.sh --no-attach
 | Service | URL | What it does |
 |---|---|---|
 | OpenEMR + embedded chat-ui | `https://clinical-copilot-4kwb.onrender.com` | OpenEMR site + chat-ui at `/interface/copilot/` + Apache reverse-proxy `/agent/*` to the agent |
-| FastAPI agent | `https://clinical-agent-vsn0.onrender.com` | The supervisor + workers + answerer; `POST /agent/chat`, `GET /agent/health`, `GET /agent/metrics` |
+| FastAPI agent | `https://clinical-agent-sl9y.onrender.com` | The supervisor + workers + answerer; `POST /agent/chat`, `GET /agent/health`, `GET /agent/metrics` |
 | Standalone chat-ui | `https://clinical-chat-ui.onrender.com` | React SPA pointing directly at the agent (Tab 2 in the demo script) |
 | MariaDB | (private, no public URL) | OpenEMR's database; satisfies "MySQL not internet-exposed" |
 
@@ -176,7 +176,7 @@ Diagram + narrative: [`W2_ARCHITECTURE.md`](W2_ARCHITECTURE.md).
 | 50-case eval (PR-blocking) | `eval/golden/*.json` + [`eval/runners/score_run.py`](eval/runners/score_run.py) | `bash scripts/run_eval_gate_local.sh` |
 | Poison canary | [`eval/poison/poison-extraction-impossible-001.json`](eval/poison/poison-extraction-impossible-001.json) + [`scripts/run_poison_eval_case.py`](scripts/run_poison_eval_case.py) | `.gitlab-ci.yml` `poison-canary` job |
 | Schema-rejection demo | [`scripts/demo_schema_reject.py`](scripts/demo_schema_reject.py) | `PYTHONPATH=. py -3 scripts/demo_schema_reject.py` |
-| Surprise challenge: dashboard migration | [`PATIENT_DASHBOARD_MIGRATION.md`](PATIENT_DASHBOARD_MIGRATION.md) + [`migration.md`](migration.md) | <https://clinical-agent-vsn0.onrender.com/dashboard/> |
+| Surprise challenge: dashboard migration | [`PATIENT_DASHBOARD_MIGRATION.md`](PATIENT_DASHBOARD_MIGRATION.md) + [`migration.md`](migration.md) | <https://clinical-agent-sl9y.onrender.com/dashboard/> |
 | PHI logging policy | [`docs/PHI-LOGGING-POLICY.md`](docs/PHI-LOGGING-POLICY.md) | `python -m pytest agent/tests/integration/test_agent_limits_and_observability.py -v` |
 | Pre-warm script (Render cold-start) | [`scripts/prewarm_demo.py`](scripts/prewarm_demo.py) | `py -3 scripts/prewarm_demo.py` |
 

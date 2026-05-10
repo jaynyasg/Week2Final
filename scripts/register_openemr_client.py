@@ -76,10 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scopes", default=DEFAULT_SCOPES,
                         help="Space-separated scope string.")
     parser.add_argument("--application-uri",
-                        default="https://clinical-agent-vsn0.onrender.com",
+                        default="https://clinical-agent-sl9y.onrender.com",
                         help="Application URI shown in OpenEMR's UI.")
     parser.add_argument("--redirect-uri",
-                        default="https://clinical-agent-vsn0.onrender.com/oauth/callback",
+                        default="https://clinical-agent-sl9y.onrender.com/oauth/callback",
                         help="Redirect URI (required by spec even for client_credentials).")
     args = parser.parse_args(argv)
 

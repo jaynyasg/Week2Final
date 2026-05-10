@@ -15,10 +15,10 @@ fronted by a FastAPI BFF in
 PKCE-only public clients are rejected by the deployed OpenEMR build (see
 [`migration.md`](migration.md) §2 for the dynamic-registration probe trace).
 Four services on Render's `virginia` region:
-`clinical-copilot-4kwb` (OpenEMR + chat-ui), `clinical-agent-vsn0` (FastAPI
+`clinical-copilot-4kwb` (OpenEMR + chat-ui), `clinical-agent-sl9y` (FastAPI
 agent + dashboard BFF), `clinical-chat-ui` (standalone SPA), and
 `clinical-copilot-db` (private MariaDB). Live at
-<https://clinical-agent-vsn0.onrender.com/dashboard/>.
+<https://clinical-agent-sl9y.onrender.com/dashboard/>.
 
 ## What was migrated vs not
 
@@ -75,4 +75,4 @@ agent + dashboard BFF), `clinical-chat-ui` (standalone SPA), and
 - Sign in via OpenEMR Login → 117-patient panel loads
 - Pick any patient → header + 5 clinical cards + Upcoming Appointments populate from live FHIR through the `/dashboard/api/fhir/` BFF proxy
 - Below the cards: On-Call Scheduling card (F1 guided handoff) + Legacy OpenEMR navigation card (R12 hybrid)
-- Live deployment: <https://clinical-agent-vsn0.onrender.com/dashboard/>
+- Live deployment: <https://clinical-agent-sl9y.onrender.com/dashboard/>
