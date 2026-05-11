@@ -29,7 +29,7 @@ For the deployed-smoke steps, no clone is needed — the agent service is public
 
 ---
 
-## Step 1 — Strict schema rejection (Pydantic schema discipline)
+## Step 1 — Strict schema rejection
 
 **Command.**
 
@@ -51,7 +51,7 @@ SUMMARY: 17/17 validations rejected as expected
 
 ---
 
-## Step 2 — End-to-end deployed smoke (ADR-002 VLM, ADR-003 pointer state, ADR-004 retrieval, ADR-007 supervisor)
+## Step 2 — End-to-end deployed smoke
 
 **Command.**
 
@@ -81,7 +81,7 @@ Reference numbers from recent runs:
 
 ---
 
-## Step 3 — Persistence is observable (ADR-006 amendment)
+## Step 3 — Persistence is observable
 
 **Command.**
 
@@ -109,7 +109,7 @@ head -1 $(find data/facts/ -name '*.jsonl' | head -1)
 
 ---
 
-## Step 4 — 50-case eval gate (ADR-005)
+## Step 4 — 50-case eval gate
 
 **Command.**
 
@@ -147,19 +147,24 @@ echo "exit code = $?"
 
 ## Step 5 — PHI-safe logging
 
-**Command.**
+**Reference doc.** [`docs/PHI-LOGGING-POLICY.md`](../../docs/PHI-LOGGING-POLICY.md) — threat model, allowed-fields list, redaction-by-architecture rationale.
+
+**How it's enforced (architectural, not regex post-pass).**
+- Curated event taxonomy in `agent/observability/taxonomy.py` — clinical events use a fixed event-type set; no free-form log messages with PHI.
+- `ExtractionError.__str__` returns a SHA-256 hash of `raw_output`, never the content (`agent/extractors/vlm_client.py`).
+- `LocalFactsStore` writes JSONL to local disk only — never transmitted to external observability. Directory is `.gitignore`d.
+- Tool dispatcher (`agent/http/tool_trace.py`) records counts and statuses, never field values.
+- `/agent/metrics` exposes only counter integers; no patient identifiers.
+
+**Programmatic verification.** The eval rubric category `no_phi_in_logs` runs against all 50 golden cases on every PR via the `eval-gate` job. Floor is **1.00 (zero-tolerance)** — any case where a PHI token (name, MRN, DOB, clinical value) appears in a log line trips the gate. This is the same command from Step 4:
 
 ```bash
-python -m pytest agent/tests/integration/test_agent_limits_and_observability.py -v
+bash scripts/run_eval_gate_local.sh
 ```
 
-**Expected output.**
-- All assertions pass.
-- The PHI-scrub assertions (no patient name / DOB / MRN appearing in logs) pass over the smoke corpus.
+Look for the `no_phi_in_logs` row in the per-category report.
 
-**Reference doc.** `docs/PHI-LOGGING-POLICY.md` — codifies the allowed-fields list.
-
-**Caveat.** A centralized scrubber (`scrub_event(event)`) on the global trace ingestion path is open as **AUD-OBS-1**. Today, scrubbing is per-call-site; the integration test is the safety net.
+**Caveat (open gap, tracked as AUD-OBS-1 in `AUDIT.md`).** A centralized regex/entity scrubber on the global trace ingestion path is not yet implemented. Today, PHI is kept out of logs by *what we choose to log*, not by what we strip after the fact. The eval rubric is the safety net.
 
 **Maps to rubric:** PHI handling; logging discipline.
 
@@ -173,9 +178,11 @@ python -m pytest agent/tests/integration/test_agent_limits_and_observability.py 
 curl https://clinical-agent-sl9y.onrender.com/agent/metrics | head -40
 ```
 
-**Expected output.** Prometheus exposition with the 8 counters:
+**Expected output.** Prometheus exposition with 1 liveness gauge + 8 event counters:
 
 ```
+# TYPE clinical_agent_up gauge
+clinical_agent_up 1
 # TYPE chat_turns_total counter
 chat_turns_total <N>
 # TYPE tool_refusals_total counter
@@ -194,10 +201,16 @@ openemr_misconfiguration_total <N>
 client_missing_credentials_total <N>
 ```
 
+**Programmatic verification.** The integration test below asserts that `/agent/health`, `/agent/health/ready`, and `/agent/metrics` are all live and that all 8 counters are exposed:
+
+```bash
+python -m pytest agent/tests/integration/test_agent_limits_and_observability.py -v
+```
+
 **What it proves.**
 - Runtime observability is deployed and live, not a doc claim.
 - Each counter increments at exactly one call site (taxonomy in `agent/observability/taxonomy.py`).
-- Per-turn `extraction_cost_usd` and `cost_envelope` are on every chat response (visible from step 2).
+- Per-turn `extraction_cost_usd` and `cost_envelope` are on every chat response (visible from Step 2).
 
 **Note.** Grafana dashboard wired to `/agent/metrics` is deferred; not blocking submission.
 
@@ -283,7 +296,7 @@ python -m pytest agent/tests/unit/test_supervisor_decide.py -v
 
 ---
 
-## Step 10 — Cost discipline (ADR-002 VLM budget + envelope schema)
+## Step 10 — Cost discipline
 
 **Action.** Re-read the smoke output from Step 2. Find the `EXTRACTION SUMMARIES (1)` block.
 
